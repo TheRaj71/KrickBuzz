@@ -1,123 +1,866 @@
-import { useState } from 'react';
-import { Activity, ShieldAlert, ShieldCheck, Sliders, Users } from 'lucide-react';
-import type { ChatMessageDTO, ScorecardDTO } from '@krikbuzz/shared';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  ArrowLeft,
+  Ban,
+  Eye,
+  Flag,
+  LayoutDashboard,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pause,
+  Play,
+  Radio,
+  ShieldAlert,
+  Sliders,
+  Users,
+} from 'lucide-react';
+import type {
+  AdminUserDTO,
+  ChatAppealDTO,
+  ChatMessageDTO,
+  MatchSummaryDTO,
+  ScorecardDTO,
+  UserDTO,
+} from '@krikbuzz/shared';
+import { api, ApiError } from '@/lib/api';
+import { formatViewerCount, getMatchTeamDisplay } from '@/lib/formatters';
+import { KrikbuzzLogo } from '@/components/BrandIcons';
+import GlassSurface from '@/components/GlassSurface';
+import { UserAvatar } from '@/components/UserAvatar';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { MatchControlsTab } from './admin/MatchControlsTab';
 import { ModerationTab } from './admin/ModerationTab';
 import { AdminsUsersTab } from './admin/AdminsUsersTab';
 import { ObservabilityTab } from './admin/ObservabilityTab';
 
-type AdminSubTab = 'match' | 'moderation' | 'admins' | 'observability';
+type AdminSection = 'overview' | 'match' | 'moderation' | 'users' | 'system';
+
+const SIDEBAR_STORAGE_KEY = 'krikbuzz_admin_sidebar_collapsed';
 
 interface AdminPanelProps {
+  matches: MatchSummaryDTO[];
   matchId: string;
+  viewerCountsByMatch: Record<string, number>;
+  user: UserDTO;
   token: string;
-  currentUserId: string;
   scorecard: ScorecardDTO | null;
   chatMessages: ChatMessageDTO[];
+  chatCooldownSec: number;
+  onSelectMatch: (matchId: string) => void;
   onMessageDeleted: (messageId: string) => void;
   onMatchCreated: (newMatchId: string) => void;
+  onMatchesChanged: () => void;
+  onBackToLive: () => void;
 }
 
-const SUB_TABS: Array<{ key: AdminSubTab; label: string; icon: typeof Sliders }> = [
-  { key: 'match', label: 'Match Deck', icon: Sliders },
-  { key: 'moderation', label: 'Moderation', icon: ShieldAlert },
-  { key: 'admins', label: 'Admins & Users', icon: Users },
-  { key: 'observability', label: 'Observability', icon: Activity },
+const NAV_ITEMS: Array<{
+  key: AdminSection;
+  label: string;
+  description: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  {
+    key: 'overview',
+    label: 'Overview',
+    description: 'Live fixtures, status controls, and quick switching',
+    icon: LayoutDashboard,
+  },
+  {
+    key: 'match',
+    label: 'Match Deck',
+    description: 'Simulate deliveries, slow mode, and create rooms',
+    icon: Sliders,
+  },
+  {
+    key: 'moderation',
+    label: 'Moderation & Appeals',
+    description: 'Appeals queue, AI confidence logs, and live chat review',
+    icon: ShieldAlert,
+  },
+  {
+    key: 'users',
+    label: 'Users & Admins',
+    description: 'Banned users, role access, and account search',
+    icon: Users,
+  },
+  {
+    key: 'system',
+    label: 'System',
+    description: 'Runtime telemetry, audience load, and node status',
+    icon: Activity,
+  },
 ];
 
+function loadSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function getAdminMatchStatus(
+  match: MatchSummaryDTO,
+  sc?: ScorecardDTO | null,
+): {
+  label: 'Completed' | 'Upcoming' | 'Break' | 'Paused' | 'Live';
+  isCompleted: boolean;
+  isUpcoming: boolean;
+  isBreak: boolean;
+  isPaused: boolean;
+  badgeClass: string;
+  pillTextClass: string;
+} {
+  const effectiveSc = sc ?? match.scorecard ?? null;
+  const display = getMatchTeamDisplay(match, effectiveSc);
+  const isCompleted = display.fixtureState === 'completed';
+  const isUpcoming = display.fixtureState === 'upcoming';
+  const isBreak = display.fixtureState === 'innings_break';
+  const isPaused = effectiveSc ? effectiveSc.isPaused : match.isPaused;
+
+  if (isCompleted) {
+    return {
+      label: 'Completed',
+      isCompleted,
+      isUpcoming,
+      isBreak,
+      isPaused,
+      badgeClass: 'border-white/[0.14] bg-[#1c222b] text-zinc-300',
+      pillTextClass: 'text-zinc-300',
+    };
+  }
+  if (isUpcoming) {
+    return {
+      label: 'Upcoming',
+      isCompleted,
+      isUpcoming,
+      isBreak,
+      isPaused,
+      badgeClass: 'border-[#f59e0b]/40 bg-[#f59e0b]/12 text-[#fcd34d]',
+      pillTextClass: 'text-[#fcd34d]',
+    };
+  }
+  if (isBreak) {
+    return {
+      label: 'Break',
+      isCompleted,
+      isUpcoming,
+      isBreak,
+      isPaused,
+      badgeClass: 'border-[#f59e0b]/40 bg-[#f59e0b]/12 text-[#fcd34d]',
+      pillTextClass: 'text-[#fcd34d]',
+    };
+  }
+  if (isPaused) {
+    return {
+      label: 'Paused',
+      isCompleted,
+      isUpcoming,
+      isBreak,
+      isPaused,
+      badgeClass: 'border-[#f59e0b]/40 bg-[#f59e0b]/12 text-[#fcd34d]',
+      pillTextClass: 'text-[#fcd34d]',
+    };
+  }
+  return {
+    label: 'Live',
+    isCompleted,
+    isUpcoming,
+    isBreak,
+    isPaused,
+    badgeClass: 'border-[#4285f4]/40 bg-[#4285f4]/12 text-[#8ab4f8]',
+    pillTextClass: 'text-[#8ab4f8]',
+  };
+}
+
 export function AdminPanel({
+  matches,
   matchId,
+  viewerCountsByMatch,
+  user,
   token,
-  currentUserId,
   scorecard,
   chatMessages,
+  chatCooldownSec,
+  onSelectMatch,
   onMessageDeleted,
   onMatchCreated,
+  onMatchesChanged,
+  onBackToLive,
 }: AdminPanelProps) {
-  const [subTab, setSubTab] = useState<AdminSubTab>('match');
+  const [section, setSection] = useState<AdminSection>('overview');
+  const [collapsed, setCollapsed] = useState<boolean>(loadSidebarCollapsed);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [appeals, setAppeals] = useState<ChatAppealDTO[]>([]);
+  const [bannedUsers, setBannedUsers] = useState<AdminUserDTO[]>([]);
+  const [loadingModState, setLoadingModState] = useState(true);
+  const [cooldownOverride, setCooldownOverride] = useState<number | null>(null);
+  const [busyMatchId, setBusyMatchId] = useState<string | null>(null);
+  const [overviewFeedback, setOverviewFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setCooldownOverride(null);
+  }, [matchId, chatCooldownSec]);
+
+  const effectiveCooldown = cooldownOverride ?? chatCooldownSec;
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const refreshModerationState = useCallback(async () => {
+    setLoadingModState(true);
+    try {
+      const [appealsRes, bansRes] = await Promise.all([
+        api.listAdminAppeals(token),
+        api.listBannedUsers(token),
+      ]);
+      setAppeals(appealsRes.appeals);
+      setBannedUsers(bansRes.users);
+    } catch {
+      // individual tabs surface errors when interacted with
+    } finally {
+      setLoadingModState(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void refreshModerationState();
+  }, [refreshModerationState]);
+
+  const openAppealsCount = useMemo(
+    () => appeals.filter((a) => a.status === 'open').length,
+    [appeals],
+  );
+
+  const activeMatch = useMemo(
+    () => matches.find((m) => m.id === matchId) ?? null,
+    [matches, matchId],
+  );
+
+  const activeDisplay = useMemo(
+    () =>
+      activeMatch
+        ? getMatchTeamDisplay(activeMatch, scorecard ?? activeMatch.scorecard)
+        : null,
+    [activeMatch, scorecard],
+  );
+
+  const activeStatus = useMemo(
+    () =>
+      activeMatch
+        ? getAdminMatchStatus(activeMatch, scorecard ?? activeMatch.scorecard)
+        : null,
+    [activeMatch, scorecard],
+  );
+
+  const activeViewers =
+    viewerCountsByMatch[matchId] ?? scorecard?.viewerCount ?? activeMatch?.viewerCount ?? 0;
+
+  const totalViewers = useMemo(
+    () =>
+      matches.reduce(
+        (sum, m) => sum + Math.max(0, viewerCountsByMatch[m.id] ?? m.viewerCount ?? 0),
+        0,
+      ),
+    [matches, viewerCountsByMatch],
+  );
+
+  const liveMatchCount = useMemo(
+    () =>
+      matches.filter((m) => {
+        const sc = m.id === matchId ? scorecard ?? m.scorecard : m.scorecard;
+        const state = getMatchTeamDisplay(m, sc).fixtureState;
+        return state === 'live' || state === 'innings_break';
+      }).length,
+    [matches, matchId, scorecard],
+  );
+
+  const activeNav = NAV_ITEMS.find((item) => item.key === section) ?? NAV_ITEMS[0]!;
+
+  const handleToggleMatchPause = async (target: MatchSummaryDTO) => {
+    const isCurrentlyPaused =
+      target.id === matchId && scorecard ? scorecard.isPaused : target.isPaused;
+    setBusyMatchId(target.id);
+    setOverviewFeedback(null);
+    try {
+      await api.simulate(target.id, token, {
+        action: isCurrentlyPaused ? 'resume' : 'pause',
+      });
+      setOverviewFeedback({
+        ok: true,
+        text: `${isCurrentlyPaused ? 'Resumed' : 'Paused'} match "${target.title}".`,
+      });
+      onMatchesChanged();
+    } catch (err) {
+      setOverviewFeedback({
+        ok: false,
+        text: err instanceof ApiError ? err.message : 'Failed to update match status.',
+      });
+    } finally {
+      setBusyMatchId(null);
+    }
+  };
+
+  const statusPillLabel = activeStatus?.label ?? 'Live';
+  const statusPillTextClass = activeStatus?.pillTextClass ?? 'text-[#8ab4f8]';
+
+  const statusScoreText = scorecard
+    ? `${scorecard.runs}/${scorecard.wickets} (${scorecard.overs})`
+    : activeDisplay?.teamAScore ?? '—';
+
+  const renderNavContent = (isCompact: boolean, onItemClick?: () => void) => (
+    <div className="flex h-full flex-col">
+      {/* Brand + Collapse Toggle */}
+      <div
+        className={cn(
+          'flex h-16 shrink-0 items-center border-b border-white/[0.08]',
+          isCompact ? 'justify-center px-2' : 'justify-between px-4',
+        )}
+      >
+        {!isCompact && (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <KrikbuzzLogo size={26} />
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold tracking-tight text-white">
+                Krikbuzz
+              </p>
+              <p className="truncate text-[11px] font-medium text-[#8ab4f8]">Admin Console</p>
+            </div>
+          </div>
+        )}
+        {!onItemClick && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161b22] text-zinc-300 hover:border-white/[0.20] hover:text-white transition-colors cursor-pointer"
+          >
+            {isCompact ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        )}
+      </div>
+
+      {/* Navigation Links */}
+      <nav
+        aria-label="Admin console navigation"
+        className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1"
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = section === item.key;
+          const badgeCount =
+            item.key === 'moderation'
+              ? openAppealsCount
+              : item.key === 'users'
+                ? bannedUsers.length
+                : 0;
+          const badgeTone =
+            item.key === 'moderation'
+              ? 'bg-[#f59e0b]/20 text-[#fcd34d] border-[#f59e0b]/40'
+              : 'bg-[#ef4444]/18 text-[#fca5a5] border-[#ef4444]/40';
+
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setSection(item.key);
+                onItemClick?.();
+              }}
+              aria-current={active ? 'page' : undefined}
+              title={isCompact ? item.label : undefined}
+              className={cn(
+                'relative flex w-full items-center rounded-xl transition-colors cursor-pointer',
+                isCompact ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2.5 text-left',
+                active
+                  ? 'bg-[#4285f4]/16 text-white border border-[#4285f4]/35'
+                  : 'text-zinc-400 border border-transparent hover:bg-white/[0.05] hover:text-zinc-100',
+              )}
+            >
+              <Icon
+                className={cn(
+                  'h-4 w-4 shrink-0',
+                  active ? 'text-[#8ab4f8]' : 'text-zinc-400',
+                )}
+              />
+              {!isCompact && (
+                <span className="flex-1 truncate text-[13px] font-medium">
+                  {item.label}
+                </span>
+              )}
+              {!isCompact && badgeCount > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none',
+                    badgeTone,
+                  )}
+                >
+                  {badgeCount}
+                </span>
+              )}
+              {isCompact && badgeCount > 0 && (
+                <span
+                  className={cn(
+                    'absolute right-1.5 top-1.5 h-2 w-2 rounded-full',
+                    item.key === 'moderation' ? 'bg-[#f59e0b]' : 'bg-[#ef4444]',
+                  )}
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Footer: Back to Live View + Admin Avatar */}
+      <div className="shrink-0 border-t border-white/[0.08] p-2.5 space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            onItemClick?.();
+            onBackToLive();
+          }}
+          title={isCompact ? 'Back to Live View' : undefined}
+          className={cn(
+            'flex w-full items-center rounded-xl border border-white/[0.10] bg-[#161b22] text-zinc-100 hover:border-[#4285f4]/40 hover:bg-[#1c222b] transition-colors cursor-pointer',
+            isCompact ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2 text-[13px] font-medium',
+          )}
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0 text-[#8ab4f8]" />
+          {!isCompact && <span className="truncate">Back to Live View</span>}
+        </button>
+
+        <div
+          className={cn(
+            'flex items-center rounded-xl border border-white/[0.06] bg-[#11141a]',
+            isCompact ? 'justify-center p-1.5' : 'gap-2.5 p-2',
+          )}
+          title={isCompact ? `${user.name} (${user.email})` : undefined}
+        >
+          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+          {!isCompact && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-white">{user.name}</p>
+              <p className="truncate text-[11px] text-zinc-400">{user.email}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#f59e0b]/30 bg-[#f59e0b]/12 text-[#f59e0b]">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold tracking-tight text-white">
-                Admin Command Centre
-              </h2>
-              <p className="text-[11px] text-zinc-500">
-                Match simulation, AI moderation audit, role access, and runtime telemetry
+    <div className="min-h-dvh w-full bg-[#090b0f] text-zinc-100 flex">
+      {/* Desktop Collapsible Left Sidebar */}
+      <aside
+        className={cn(
+          'hidden lg:flex shrink-0 flex-col border-r border-white/[0.08] bg-[#0b0e13] h-dvh sticky top-0 transition-[width] duration-200',
+          collapsed ? 'w-[64px]' : 'w-[240px]',
+        )}
+      >
+        {renderNavContent(collapsed)}
+      </aside>
+
+      {/* Mobile / Tablet Slide-over Sidebar */}
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <SheetContent side="left" className="p-0 max-w-[280px]" showCloseButton={false}>
+          <SheetHeader className="sr-only">
+            <SheetTitle>Admin Console Navigation</SheetTitle>
+          </SheetHeader>
+          {renderNavContent(false, () => setMobileNavOpen(false))}
+        </SheetContent>
+      </Sheet>
+
+      {/* Main Standalone Workspace */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Slim 1-Line Top Bar with Tasteful Liquid Glass Status Pill */}
+        <header className="sticky top-0 z-30 h-16 shrink-0 border-b border-white/[0.08] bg-[#0b0e13]/85 backdrop-blur-xl px-4 lg:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open admin menu"
+              className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.10] bg-[#161b22] text-zinc-200 hover:bg-[#1c222b] cursor-pointer"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-semibold tracking-tight text-white">
+                {activeNav.label}
+              </h1>
+              <p className="hidden sm:block truncate text-xs text-zinc-400">
+                {activeNav.description}
               </p>
             </div>
           </div>
 
-          <span className="rounded-full border border-white/[0.10] bg-[#161b22] px-3 py-1 text-[11px] font-medium text-zinc-300 tabular-nums">
-            Match: <strong className="text-white">{matchId}</strong>
-          </span>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Admin dashboard sections"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-white/[0.06] bg-[#161b22] p-1"
-        >
-          {SUB_TABS.map((t) => {
-            const Icon = t.icon;
-            const active = subTab === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSubTab(t.key)}
-                className={cn(
-                  'flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer',
-                  active
-                    ? 'bg-white text-[#090b0f]'
-                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200',
-                )}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Liquid Glass Active Match Live Status Pill */}
+            <div className="hidden md:block w-[240px] shrink-0">
+              <GlassSurface
+                width="100%"
+                height={40}
+                borderRadius={20}
+                tint="#141923"
+                tintOpacity={0.2}
+                frost={8}
+                refraction={0.95}
+                depth={18}
+                dispersion={0.2}
+                saturation={1.25}
+                brightness={1.06}
+                shine={1.2}
+                shadow={0.45}
+                interactive={false}
+                intro={false}
+                adaptive={false}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
+                <div className="flex h-full w-full items-center justify-between gap-2 px-3.5 text-xs">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 font-semibold',
+                      statusPillTextClass,
+                    )}
+                  >
+                    <Radio className="h-3.5 w-3.5 shrink-0" />
+                    {statusPillLabel}
+                  </span>
+                  <span className="font-bold text-white tabular-nums">{statusScoreText}</span>
+                  <span className="inline-flex items-center gap-1 text-zinc-300 tabular-nums">
+                    <Eye className="h-3.5 w-3.5 text-zinc-400" />
+                    {formatViewerCount(activeViewers)}
+                  </span>
+                </div>
+              </GlassSurface>
+            </div>
+
+            {/* Active Match Switcher Dropdown */}
+            <div className="w-[180px] sm:w-[220px]">
+              <Select value={matchId} onValueChange={onSelectMatch}>
+                <SelectTrigger aria-label="Switch active match">
+                  <SelectValue placeholder="Select match" />
+                </SelectTrigger>
+                <SelectContent>
+                  {matches.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.meta?.teamACode ?? m.teamA.slice(0, 3).toUpperCase()} vs{' '}
+                      {m.meta?.teamBCode ?? m.teamB.slice(0, 3).toUpperCase()} · {m.id}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content Canvas */}
+        <main className="flex-1 w-full px-4 py-5 lg:px-6 lg:py-6">
+          <div className="mx-auto max-w-[1380px] space-y-5">
+            {section === 'overview' && (
+              <div className="space-y-5">
+                {/* Summary KPI Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      <Radio className="h-3.5 w-3.5 text-[#4285f4]" />
+                      Active Matches
+                    </div>
+                    <p className="mt-2.5 text-2xl font-bold text-white tabular-nums">
+                      {liveMatchCount}
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+                      {matches.length} total match rooms
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      <Eye className="h-3.5 w-3.5 text-[#4285f4]" />
+                      Total Viewers
+                    </div>
+                    <p className="mt-2.5 text-2xl font-bold text-white tabular-nums">
+                      {formatViewerCount(totalViewers)}
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-400">Across all rooms</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSection('moderation')}
+                    className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 text-left hover:border-[#f59e0b]/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      <Flag className="h-3.5 w-3.5 text-[#f59e0b]" />
+                      Open Appeals
+                    </div>
+                    <p className="mt-2.5 text-2xl font-bold text-[#fcd34d] tabular-nums">
+                      {openAppealsCount}
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-400">Review in Moderation &amp; Appeals</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSection('users')}
+                    className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 text-left hover:border-[#ef4444]/40 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      <Ban className="h-3.5 w-3.5 text-[#ef4444]" />
+                      Banned Users
+                    </div>
+                    <p className="mt-2.5 text-2xl font-bold text-[#fca5a5] tabular-nums">
+                      {bannedUsers.length}
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-400">Manage in Users &amp; Admins</p>
+                  </button>
+                </div>
+
+                {overviewFeedback && (
+                  <div
+                    role="status"
+                    className={cn(
+                      'rounded-xl border px-4 py-2.5 text-[13px] font-medium',
+                      overviewFeedback.ok
+                        ? 'border-[#4285f4]/35 bg-[#4285f4]/12 text-[#8ab4f8]'
+                        : 'border-[#ef4444]/35 bg-[#ef4444]/12 text-[#fca5a5]',
+                    )}
+                  >
+                    {overviewFeedback.text}
+                  </div>
+                )}
+
+                {/* Live Matches Table */}
+                <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
+                    <div>
+                      <h2 className="text-[14px] font-semibold text-white">Matches Directory</h2>
+                      <p className="text-xs text-zinc-400">
+                        Click any fixture row to open it in Match Deck, or pause/resume directly
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="accent"
+                      size="sm"
+                      onClick={() => setSection('match')}
+                    >
+                      Open Match Deck
+                    </Button>
+                  </div>
+
+                  {matches.length === 0 ? (
+                    <p className="py-10 text-center text-[13px] text-zinc-400">
+                      No matches loaded yet.
+                    </p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead className="min-w-[260px]">Match</TableHead>
+                          <TableHead className="w-[130px]">Status</TableHead>
+                          <TableHead className="w-[160px]">Score</TableHead>
+                          <TableHead className="text-right w-[110px]">Viewers</TableHead>
+                          <TableHead className="text-right w-[130px]">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {matches.map((m) => {
+                          const isCurrent = m.id === matchId;
+                          const rowScorecard = isCurrent
+                            ? scorecard ?? m.scorecard
+                            : m.scorecard;
+                          const display = getMatchTeamDisplay(m, rowScorecard);
+                          const status = getAdminMatchStatus(m, rowScorecard);
+                          const viewers = viewerCountsByMatch[m.id] ?? m.viewerCount ?? 0;
+
+                          const openInMatchDeck = () => {
+                            onSelectMatch(m.id);
+                            setSection('match');
+                          };
+
+                          return (
+                            <TableRow
+                              key={m.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={openInMatchDeck}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openInMatchDeck();
+                                }
+                              }}
+                              aria-label={`Open ${m.title} in Match Deck`}
+                              className={cn(
+                                'cursor-pointer transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#4285f4]/60',
+                                isCurrent && 'bg-[#4285f4]/[0.08] hover:bg-[#4285f4]/[0.12]',
+                              )}
+                            >
+                              <TableCell
+                                className={cn(
+                                  isCurrent && 'border-l-2 border-l-[#4285f4]',
+                                )}
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-[13px] font-semibold text-white">
+                                    {m.title}
+                                  </span>
+                                  {isCurrent && (
+                                    <span className="rounded-md border border-[#4285f4]/40 bg-[#4285f4]/14 px-2 py-0.5 text-[11px] font-semibold text-[#8ab4f8]">
+                                      Active
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 text-xs text-zinc-400">
+                                  {m.id} · {m.oversLimit} overs
+                                </p>
+                              </TableCell>
+                              <TableCell>
+                                <span
+                                  className={cn(
+                                    'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold',
+                                    status.badgeClass,
+                                  )}
+                                >
+                                  {status.label}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-[13px] font-medium text-zinc-100 tabular-nums">
+                                {isCurrent && scorecard
+                                  ? `${scorecard.runs}/${scorecard.wickets} (${scorecard.overs})`
+                                  : display.teamAScore
+                                    ? `${display.teamAScore} ${display.teamAOvers ?? ''}`.trim()
+                                    : '—'}
+                              </TableCell>
+                              <TableCell className="text-right text-[13px] text-zinc-200 tabular-nums">
+                                {formatViewerCount(viewers)}
+                              </TableCell>
+                              <TableCell
+                                className="text-right"
+                                onClick={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => e.stopPropagation()}
+                              >
+                                {!status.isCompleted ? (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={busyMatchId === m.id}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleToggleMatchPause(m);
+                                    }}
+                                  >
+                                    {status.isPaused ? (
+                                      <>
+                                        <Play className="h-3.5 w-3.5 text-[#4285f4]" />
+                                        Resume
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Pause className="h-3.5 w-3.5 text-[#f59e0b]" />
+                                        Pause
+                                      </>
+                                    )}
+                                  </Button>
+                                ) : (
+                                  <span className="text-xs text-zinc-500">—</span>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {section === 'match' && (
+              <MatchControlsTab
+                matches={matches}
+                matchId={matchId}
+                token={token}
+                scorecard={scorecard}
+                statusLabel={statusPillLabel}
+                cooldownSec={effectiveCooldown}
+                onSelectMatch={onSelectMatch}
+                onCooldownChanged={(next) => setCooldownOverride(next)}
+                onMatchCreated={onMatchCreated}
+                onMatchStateChanged={onMatchesChanged}
+              />
+            )}
+
+            {section === 'moderation' && (
+              <ModerationTab
+                matchId={matchId}
+                token={token}
+                currentUserId={user.id}
+                chatMessages={chatMessages}
+                appeals={appeals}
+                bannedUsers={bannedUsers}
+                loadingSharedState={loadingModState}
+                onRefreshModerationState={refreshModerationState}
+                onMessageDeleted={onMessageDeleted}
+              />
+            )}
+
+            {section === 'users' && (
+              <AdminsUsersTab
+                matchId={matchId}
+                token={token}
+                currentUserId={user.id}
+                bannedUsers={bannedUsers}
+                loadingBanned={loadingModState}
+                onRefreshModerationState={refreshModerationState}
+              />
+            )}
+
+            {section === 'system' && <ObservabilityTab token={token} />}
+          </div>
+        </main>
       </div>
-
-      {subTab === 'match' && (
-        <MatchControlsTab
-          matchId={matchId}
-          token={token}
-          scorecard={scorecard}
-          onMatchCreated={onMatchCreated}
-        />
-      )}
-
-      {subTab === 'moderation' && (
-        <ModerationTab
-          matchId={matchId}
-          token={token}
-          currentUserId={currentUserId}
-          chatMessages={chatMessages}
-          onMessageDeleted={onMessageDeleted}
-        />
-      )}
-
-      {subTab === 'admins' && (
-        <AdminsUsersTab
-          matchId={matchId}
-          token={token}
-          currentUserId={currentUserId}
-        />
-      )}
-
-      {subTab === 'observability' && <ObservabilityTab token={token} />}
     </div>
   );
 }

@@ -25,6 +25,7 @@ import {
   listBannedUsers,
   listChatAppeals,
   resolveChatAppeal,
+  resolveOpenAppealsForUser,
   searchUsersForAdmin,
   setUserRole,
   softDeleteChatMessage,
@@ -356,6 +357,32 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: 'User not found' });
       }
 
+      const autoResolveNote = parsed.data.reason?.trim()
+        ? `Auto-resolved when user was unbanned by admin: ${parsed.data.reason.trim()}`
+        : 'Auto-resolved when user was unbanned by admin';
+
+      const { resolvedCount: resolvedAppealsCount, matchIds: appealMatchIds } =
+        await resolveOpenAppealsForUser({
+          userId,
+          status: 'resolved',
+          adminId: req.authUser!.sub,
+          adminNote: autoResolveNote,
+        });
+
+      const matchesToClear = new Set<string>(appealMatchIds);
+      if (matchId) {
+        matchesToClear.add(matchId);
+      } else {
+        const allMatches = await getAllMatches();
+        for (const m of allMatches) {
+          matchesToClear.add(m.id);
+        }
+      }
+
+      await Promise.all(
+        [...matchesToClear].map((mId) => clearUserChatRestrictions(mId, userId)),
+      );
+
       await insertModerationLog({
         matchId,
         cycle: 1,
@@ -367,6 +394,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         reason,
         confidence: 1.0,
         actorId: req.authUser!.sub,
+        metadata: { resolvedAppealsCount, clearedMatches: [...matchesToClear] },
       });
 
       chatBannedUsersTotal.set(await countBannedUsers());
@@ -376,16 +404,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         match_id: matchId ?? 'global',
       });
 
-      if (matchId) {
-        await wsHub.publish(matchId, {
-          type: 'user_ban_updated',
-          matchId,
-          userId,
-          isChatBanned: false,
-        });
-      }
+      await Promise.all(
+        [...matchesToClear].map((mId) =>
+          wsHub.publish(mId, {
+            type: 'user_ban_updated',
+            matchId: mId,
+            userId,
+            isChatBanned: false,
+          }),
+        ),
+      );
 
-      return reply.code(200).send({ user });
+      return reply.code(200).send({ user, resolvedAppealsCount });
     },
   );
 
@@ -628,7 +658,24 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
       if (action === 'unblock') {
         await unbanUserFromChat(resolved.user_id);
-        await clearUserChatRestrictions(resolved.match_id, resolved.user_id);
+
+        const syncNote = note
+          ? `Auto-resolved alongside approved appeal: ${note}`
+          : 'Auto-resolved alongside approved appeal — user unblocked and strikes cleared';
+        const { resolvedCount: additionalResolvedCount, matchIds: otherMatchIds } =
+          await resolveOpenAppealsForUser({
+            userId: resolved.user_id,
+            status: 'resolved',
+            adminId: req.authUser!.sub,
+            adminNote: syncNote,
+          });
+        const resolvedAppealsCount = 1 + additionalResolvedCount;
+
+        const matchesToClear = new Set<string>([resolved.match_id, ...otherMatchIds]);
+        await Promise.all(
+          [...matchesToClear].map((mId) => clearUserChatRestrictions(mId, resolved.user_id)),
+        );
+
         await insertModerationLog({
           matchId: resolved.match_id,
           cycle: 1,
@@ -640,18 +687,32 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           reason: note ?? 'Appeal approved — user unblocked and strikes cleared',
           confidence: 1.0,
           actorId: req.authUser!.sub,
-          metadata: { appealId: resolved.id },
+          metadata: {
+            appealId: resolved.id,
+            resolvedAppealsCount,
+            clearedMatches: [...matchesToClear],
+          },
         });
         chatBannedUsersTotal.set(await countBannedUsers().catch(() => 0));
-        await wsHub.publish(resolved.match_id, {
-          type: 'user_ban_updated',
-          matchId: resolved.match_id,
-          userId: resolved.user_id,
-          isChatBanned: false,
+        await Promise.all(
+          [...matchesToClear].map((mId) =>
+            wsHub.publish(mId, {
+              type: 'user_ban_updated',
+              matchId: mId,
+              userId: resolved.user_id,
+              isChatBanned: false,
+            }),
+          ),
+        );
+
+        return reply.code(200).send({
+          ok: true,
+          status: resolved.status,
+          resolvedAppealsCount,
         });
       }
 
-      return reply.code(200).send({ ok: true, status: resolved.status });
+      return reply.code(200).send({ ok: true, status: resolved.status, resolvedAppealsCount: 1 });
     },
   );
 }

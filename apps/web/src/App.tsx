@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Newspaper,
   Radio,
-  ShieldCheck,
   Target,
   Users,
   X,
@@ -37,7 +36,6 @@ import {
   type NotificationPreferences,
 } from '@/lib/push';
 import { MatchMindIcon } from '@/components/BrandIcons';
-import { DesktopGlassDock } from '@/components/DesktopGlassDock';
 import { NewsTab } from '@/components/NewsTab';
 import { NotificationSettingsModal } from '@/components/NotificationSettingsModal';
 import { ProfileSettingsModal } from '@/components/ProfileSettingsModal';
@@ -78,6 +76,9 @@ const MATCH_TABS: Array<{ key: TabKey; label: string; icon: typeof Radio }> = [
   { key: 'highlights', label: 'Highlights', icon: BarChart3 },
   { key: 'predict', label: 'Predict', icon: Target },
   { key: 'chat', label: 'Chat', icon: MessageSquare },
+];
+
+const MOBILE_APP_TABS: Array<{ key: TabKey; label: string; icon: typeof Radio }> = [
   { key: 'news', label: 'News', icon: Newspaper },
   { key: 'ask', label: 'Ask AI', icon: MatchMindIcon as unknown as typeof Radio },
 ];
@@ -499,12 +500,43 @@ export default function App() {
     }
   };
 
-  const visibleTabs = auth?.user.role === 'admin'
-    ? [...MATCH_TABS, { key: 'admin' as TabKey, label: 'Admin', icon: ShieldCheck }]
-    : MATCH_TABS;
-
   const teamA = currentMatch?.teamA ?? stream.scorecard?.battingTeam ?? 'Team A';
   const teamB = currentMatch?.teamB ?? stream.scorecard?.bowlingTeam ?? 'Team B';
+
+  if (tab === 'admin' && auth?.user.role === 'admin') {
+    return (
+      <>
+        <AdminPanel
+          matches={matches}
+          matchId={matchId}
+          viewerCountsByMatch={viewerCountsByMatch}
+          user={auth.user}
+          token={auth.token}
+          scorecard={stream.scorecard}
+          chatMessages={stream.chatMessages}
+          chatCooldownSec={stream.chatCooldownSec}
+          onSelectMatch={handleSelectMatch}
+          onMessageDeleted={stream.removeChatLocal}
+          onMatchCreated={(newId) => {
+            refreshMatches();
+            setMatchId(newId);
+          }}
+          onMatchesChanged={refreshMatches}
+          onBackToLive={() => setTab('live')}
+        />
+
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-white/[0.14] bg-[#161b22] px-4 py-2 text-xs font-medium text-white shadow-2xl whitespace-nowrap"
+          >
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-dvh bg-[#090b0f] canvas-dots text-zinc-100 flex">
@@ -529,13 +561,15 @@ export default function App() {
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Horizontal Cricbuzz Match Strip */}
-        <MatchStrip
-          matches={matches}
-          activeMatchId={matchId}
-          viewerCountsByMatch={viewerCountsByMatch}
-          onSelectMatch={handleSelectMatch}
-        />
+        {/* Top Horizontal Match Strip — mobile/tablet only (desktop uses left sidebar) */}
+        <div className="lg:hidden">
+          <MatchStrip
+            matches={matches}
+            activeMatchId={matchId}
+            viewerCountsByMatch={viewerCountsByMatch}
+            onSelectMatch={handleSelectMatch}
+          />
+        </div>
 
         {/* Workspace Grid */}
         <main className="flex-1 w-full px-3 pt-4 pb-28 lg:px-5 lg:pb-10">
@@ -565,43 +599,78 @@ export default function App() {
                 </div>
               )}
 
-              {/* Cricbuzz-style Underline Tab Bar */}
-              <div className="border-b border-white/[0.08] overflow-x-auto scrollbar-none">
-                <div
-                  role="tablist"
-                  aria-label="Match views"
-                  className="flex items-center justify-between gap-0 min-w-max lg:min-w-0 lg:flex-nowrap"
-                >
-                  {visibleTabs.map((t) => {
-                    const Icon = t.icon;
-                    const active = tab === t.key;
-                    return (
-                      <button
-                        key={t.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setTab(t.key)}
-                        className={cn(
-                          'relative inline-flex items-center gap-1 px-2 py-2.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
-                          active
-                            ? 'text-white'
-                            : 'text-zinc-400 hover:text-zinc-200',
-                        )}
-                      >
-                        <Icon
+              {/* Cricbuzz-style Underline Tab Bar (in-match views only on desktop) */}
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08]">
+                <div className="min-w-0 flex-1 overflow-x-auto scrollbar-none">
+                  <div
+                    role="tablist"
+                    aria-label="Match views"
+                    className="flex items-center gap-1 min-w-max lg:min-w-0 lg:justify-between lg:gap-0 lg:flex-nowrap"
+                  >
+                    {MATCH_TABS.map((t) => {
+                      const Icon = t.icon;
+                      const active = tab === t.key;
+                      const hideOnXl = (t.key === 'predict' || t.key === 'chat') && !active;
+                      return (
+                        <button
+                          key={t.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setTab(t.key)}
                           className={cn(
-                            'h-3 w-3 shrink-0',
-                            active ? 'text-[#4285f4]' : 'text-zinc-500',
+                            'relative inline-flex items-center gap-1 px-2 xl:px-1.5 2xl:gap-1.5 2xl:px-2.5 py-2.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                            hideOnXl && 'xl:hidden',
+                            active
+                              ? 'text-white'
+                              : 'text-zinc-400 hover:text-zinc-200',
                           )}
-                        />
-                        <span>{t.label}</span>
-                        {active && (
-                          <span className="absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-[#4285f4]" />
-                        )}
-                      </button>
-                    );
-                  })}
+                        >
+                          <Icon
+                            className={cn(
+                              'h-3 w-3 2xl:h-3.5 2xl:w-3.5 shrink-0',
+                              active ? 'text-[#4285f4]' : 'text-zinc-500',
+                            )}
+                          />
+                          <span>{t.label}</span>
+                          {active && (
+                            <span className="absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-[#4285f4]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                    {/* App-level links shown in tab strip on mobile/tablet only where sidebar is hidden */}
+                    {MOBILE_APP_TABS.map((t) => {
+                      const Icon = t.icon;
+                      const active = tab === t.key;
+                      return (
+                        <button
+                          key={t.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setTab(t.key)}
+                          className={cn(
+                            'relative inline-flex lg:hidden items-center gap-1.5 px-2.5 py-2.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                            active
+                              ? 'text-white'
+                              : 'text-zinc-400 hover:text-zinc-200',
+                          )}
+                        >
+                          <Icon
+                            className={cn(
+                              'h-3.5 w-3.5 shrink-0',
+                              active ? 'text-[#4285f4]' : 'text-zinc-500',
+                            )}
+                          />
+                          <span>{t.label}</span>
+                          {active && (
+                            <span className="absolute inset-x-1.5 bottom-0 h-[2px] rounded-full bg-[#4285f4]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -622,6 +691,7 @@ export default function App() {
                     loading={stream.loading}
                     isUpcoming={isUpcoming}
                     onJumpToScorecard={() => setTab('scorecard')}
+                    onJumpToHighlights={() => setTab('highlights')}
                   />
                 )}
 
@@ -700,21 +770,6 @@ export default function App() {
                 {tab === 'news' && <NewsTab />}
 
                 {tab === 'ask' && <AskMatch matchId={matchId} />}
-
-                {tab === 'admin' && auth?.user.role === 'admin' && (
-                  <AdminPanel
-                    matchId={matchId}
-                    token={auth.token}
-                    currentUserId={auth.user.id}
-                    scorecard={stream.scorecard}
-                    chatMessages={stream.chatMessages}
-                    onMessageDeleted={stream.removeChatLocal}
-                    onMatchCreated={(newId) => {
-                      refreshMatches();
-                      setMatchId(newId);
-                    }}
-                  />
-                )}
               </div>
             </div>
 
@@ -746,9 +801,6 @@ export default function App() {
         isAdmin={auth?.user.role === 'admin'}
         onChange={setTab}
       />
-
-      {/* Desktop Floating Liquid Glass Command Dock */}
-      <DesktopGlassDock activeTab={tab} onSelectTab={setTab} />
 
       {/* Live Broadcast Match Event Overlay */}
       <MatchEventOverlay

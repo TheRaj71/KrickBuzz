@@ -461,6 +461,14 @@ export interface DbModerationLogRow {
 }
 
 function mapModerationLogRow(r: DbModerationLogRow): ModerationLogDTO {
+  const rawConf = r.confidence;
+  const parsedConf =
+    rawConf === null || rawConf === undefined ? null : Number(rawConf);
+  const confidence =
+    parsedConf !== null && Number.isFinite(parsedConf)
+      ? Math.max(0, Math.min(1, parsedConf))
+      : null;
+
   return {
     id: r.id,
     matchId: r.match_id,
@@ -472,8 +480,8 @@ function mapModerationLogRow(r: DbModerationLogRow): ModerationLogDTO {
     messageText: r.message_text,
     action: r.action,
     source: r.source,
-    reason: r.reason,
-    confidence: r.confidence === null ? null : Number(r.confidence),
+    reason: typeof r.reason === 'string' && r.reason.trim().length > 0 ? r.reason : 'Flagged by moderation',
+    confidence,
     actorId: r.actor_id,
     metadata: r.metadata ?? {},
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
@@ -940,4 +948,27 @@ export async function resolveChatAppeal(params: {
     [params.appealId, params.status, params.adminNote, params.adminId],
   );
   return res.rows[0] ?? null;
+}
+
+export async function resolveOpenAppealsForUser(params: {
+  userId: string;
+  status: 'resolved' | 'dismissed';
+  adminId: string;
+  adminNote: string | null;
+}): Promise<{ resolvedCount: number; matchIds: string[] }> {
+  if (!UUID_RE.test(params.userId) || !UUID_RE.test(params.adminId)) {
+    return { resolvedCount: 0, matchIds: [] };
+  }
+  const res = await pool.query<{ id: string; match_id: string }>(
+    `UPDATE chat_appeals
+     SET status = $2,
+         admin_note = $3,
+         resolved_by = $4,
+         resolved_at = NOW()
+     WHERE user_id = $1 AND status = 'open'
+     RETURNING id, match_id`,
+    [params.userId, params.status, params.adminNote, params.adminId],
+  );
+  const matchIds = [...new Set(res.rows.map((r) => r.match_id))];
+  return { resolvedCount: res.rows.length, matchIds };
 }

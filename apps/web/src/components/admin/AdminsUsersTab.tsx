@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
-  CheckCircle2,
   Search,
-  ShieldAlert,
   ShieldCheck,
   ShieldOff,
   UserCheck,
@@ -11,6 +9,8 @@ import {
 } from 'lucide-react';
 import type { AdminUserDTO } from '@krikbuzz/shared';
 import { api, ApiError } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -25,9 +25,19 @@ interface AdminsUsersTabProps {
   matchId: string;
   token: string;
   currentUserId: string;
+  bannedUsers: AdminUserDTO[];
+  loadingBanned: boolean;
+  onRefreshModerationState: () => Promise<void>;
 }
 
-export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTabProps) {
+export function AdminsUsersTab({
+  matchId,
+  token,
+  currentUserId,
+  bannedUsers,
+  loadingBanned,
+  onRefreshModerationState,
+}: AdminsUsersTabProps) {
   const [admins, setAdmins] = useState<AdminUserDTO[]>([]);
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<AdminUserDTO[]>([]);
@@ -44,7 +54,7 @@ export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTab
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof ApiError ? err.message : 'Failed to load admins.',
+        text: err instanceof ApiError ? err.message : 'Failed to load administrators.',
       });
     } finally {
       setLoadingAdmins(false);
@@ -55,7 +65,7 @@ export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTab
     async (q: string) => {
       setSearching(true);
       try {
-        const res = await api.searchUsers(token, q.trim(), 12);
+        const res = await api.searchUsers(token, q.trim(), 15);
         setSearchResults(res.users);
       } catch (err) {
         setFeedback({
@@ -114,23 +124,48 @@ export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTab
     }
   };
 
-  const handleToggleBan = async (user: AdminUserDTO) => {
-    const action = user.isChatBanned ? 'unban' : 'ban';
-    setBusyKey(`${action}:${user.id}`);
+  const handleUnban = async (user: AdminUserDTO) => {
+    setBusyKey(`unban:${user.id}`);
     setFeedback(null);
     try {
-      if (user.isChatBanned) {
-        await api.unbanUser(user.id, token, { reason: 'Unbanned via Admin Users panel', matchId });
-        setFeedback({ ok: true, text: `Unbanned ${user.name}.` });
-      } else {
-        await api.banUser(user.id, token, { reason: 'Banned via Admin Users panel', matchId });
-        setFeedback({ ok: true, text: `Banned ${user.name} from chat.` });
-      }
-      await runSearch(query);
+      const res = (await api.unbanUser(user.id, token, {
+        reason: 'Unbanned via Users & Admins console',
+        matchId,
+      })) as { resolvedAppealsCount?: number };
+      const resolvedCount =
+        typeof res.resolvedAppealsCount === 'number' ? res.resolvedAppealsCount : 0;
+      setFeedback({
+        ok: true,
+        text:
+          resolvedCount > 0
+            ? `Unbanned ${user.name} and auto-resolved ${resolvedCount} open appeal${resolvedCount === 1 ? '' : 's'}.`
+            : `Unbanned ${user.name}.`,
+      });
+      await Promise.all([onRefreshModerationState(), runSearch(query)]);
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof ApiError ? err.message : `Failed to ${action} user.`,
+        text: err instanceof ApiError ? err.message : 'Failed to unban user.',
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleBan = async (user: AdminUserDTO) => {
+    setBusyKey(`ban:${user.id}`);
+    setFeedback(null);
+    try {
+      await api.banUser(user.id, token, {
+        reason: 'Banned via Users & Admins console',
+        matchId,
+      });
+      setFeedback({ ok: true, text: `Banned ${user.name} from chat.` });
+      await Promise.all([onRefreshModerationState(), runSearch(query)]);
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof ApiError ? err.message : 'Failed to ban user.',
       });
     } finally {
       setBusyKey(null);
@@ -138,48 +173,129 @@ export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTab
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {feedback && (
         <div
           role="status"
           className={cn(
-            'flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs',
+            'rounded-xl border px-4 py-2.5 text-[13px] font-medium',
             feedback.ok
-              ? 'border-[#4285f4]/30 bg-[#4285f4]/10 text-[#8ab4f8]'
-              : 'border-[#ef4444]/30 bg-[#ef4444]/10 text-[#fca5a5]',
+              ? 'border-[#4285f4]/35 bg-[#4285f4]/12 text-[#8ab4f8]'
+              : 'border-[#ef4444]/35 bg-[#ef4444]/12 text-[#fca5a5]',
           )}
         >
-          {feedback.ok ? (
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
+          {feedback.text}
         </div>
       )}
 
-      {/* Current Admins Table */}
+      {/* Banned Users Table */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#161b22] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#f59e0b]" />
-            <h3 className="text-xs font-semibold text-white">Current Administrators</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <Ban className="h-4 w-4 text-[#ef4444]" />
+            <div>
+              <h2 className="text-[14px] font-semibold text-white">Banned Users</h2>
+              <p className="text-xs text-zinc-400">
+                One-click unban restores chat access and syncs open appeals automatically
+              </p>
+            </div>
           </div>
-          <span className="text-[11px] text-[#fcd34d] tabular-nums">{admins.length} admins</span>
+          <span
+            className={cn(
+              'rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums',
+              bannedUsers.length > 0
+                ? 'border-[#ef4444]/40 bg-[#ef4444]/12 text-[#fca5a5]'
+                : 'border-white/[0.12] bg-[#11141a] text-zinc-300',
+            )}
+          >
+            {bannedUsers.length} banned
+          </span>
         </div>
 
-        {loadingAdmins ? (
-          <p className="py-6 text-center text-xs text-zinc-500">Loading admins...</p>
-        ) : admins.length === 0 ? (
-          <p className="py-6 text-center text-xs text-zinc-500">No admins found.</p>
+        {loadingBanned && bannedUsers.length === 0 ? (
+          <p className="py-8 text-center text-[13px] text-zinc-400">Loading banned users...</p>
+        ) : bannedUsers.length === 0 ? (
+          <p className="py-8 text-center text-[13px] text-zinc-400">
+            No users are currently chat-banned.
+          </p>
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="border-white/[0.06] hover:bg-transparent">
-                <TableHead className="text-[10px] uppercase tracking-wider text-zinc-500">Name</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-wider text-zinc-500">Email</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-wider text-zinc-500">Badges</TableHead>
-                <TableHead className="text-right text-[10px] uppercase tracking-wider text-zinc-500">Action</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="min-w-[200px]">User</TableHead>
+                <TableHead className="min-w-[240px]">Ban Reason</TableHead>
+                <TableHead className="w-[100px] text-right">Blocked</TableHead>
+                <TableHead className="w-[150px]">Banned At</TableHead>
+                <TableHead className="text-right w-[130px]">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {bannedUsers.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell>
+                    <p className="text-[13px] font-semibold text-white">{u.name}</p>
+                    <p className="text-xs text-zinc-400">{u.email}</p>
+                  </TableCell>
+                  <TableCell>
+                    <p className="text-[13px] text-zinc-200 whitespace-normal break-words">
+                      {u.chatBannedReason || 'Banned by moderator'}
+                    </p>
+                  </TableCell>
+                  <TableCell className="text-right text-[13px] font-medium text-zinc-200 tabular-nums">
+                    {u.blockedCount}
+                  </TableCell>
+                  <TableCell className="text-xs text-zinc-400 tabular-nums whitespace-nowrap">
+                    {u.chatBannedAt ? new Date(u.chatBannedAt).toLocaleString() : '—'}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busyKey === `unban:${u.id}`}
+                      onClick={() => void handleUnban(u)}
+                      className="border-[#4285f4]/40 bg-[#4285f4]/12 text-[#8ab4f8] hover:bg-[#4285f4]/22 hover:text-white"
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Unban
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
+
+      {/* Current Administrators */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-4 w-4 text-[#f59e0b]" />
+            <div>
+              <h2 className="text-[14px] font-semibold text-white">Current Administrators</h2>
+              <p className="text-xs text-zinc-400">
+                Accounts with access to Match Deck, Moderation, and Roles
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full border border-[#f59e0b]/35 bg-[#f59e0b]/12 px-2.5 py-1 text-xs font-semibold text-[#fcd34d] tabular-nums">
+            {admins.length} {admins.length === 1 ? 'admin' : 'admins'}
+          </span>
+        </div>
+
+        {loadingAdmins ? (
+          <p className="py-8 text-center text-[13px] text-zinc-400">Loading administrators...</p>
+        ) : admins.length === 0 ? (
+          <p className="py-8 text-center text-[13px] text-zinc-400">No administrators found.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="min-w-[180px]">Name</TableHead>
+                <TableHead className="min-w-[220px]">Email</TableHead>
+                <TableHead className="min-w-[180px]">Role &amp; Badges</TableHead>
+                <TableHead className="text-right w-[130px]">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -188,36 +304,40 @@ export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTab
                 const isPrimary = idx === 0;
                 const disableDemote = isSelf || isPrimary || admins.length <= 1;
                 return (
-                  <TableRow key={admin.id} className="border-white/[0.06]">
-                    <TableCell className="text-xs font-medium text-white">{admin.name}</TableCell>
-                    <TableCell className="text-xs text-zinc-400">{admin.email}</TableCell>
+                  <TableRow key={admin.id}>
+                    <TableCell className="text-[13px] font-semibold text-white">
+                      {admin.name}
+                    </TableCell>
+                    <TableCell className="text-[13px] text-zinc-300">{admin.email}</TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded border border-[#f59e0b]/35 bg-[#f59e0b]/12 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#fcd34d]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-md border border-[#f59e0b]/40 bg-[#f59e0b]/12 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#fcd34d]">
                           Admin
                         </span>
                         {isSelf && (
-                          <span className="rounded border border-[#4285f4]/35 bg-[#4285f4]/12 px-1.5 py-0.5 text-[9px] font-semibold text-[#8ab4f8]">
+                          <span className="rounded-md border border-[#4285f4]/40 bg-[#4285f4]/12 px-2 py-0.5 text-[11px] font-semibold text-[#8ab4f8]">
                             You
                           </span>
                         )}
                         {isPrimary && (
-                          <span className="rounded border border-[#3b82f6]/35 bg-[#3b82f6]/12 px-1.5 py-0.5 text-[9px] font-semibold text-[#93c5fd]">
+                          <span className="rounded-md border border-white/[0.15] bg-[#1c222b] px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
                             Primary
                           </span>
                         )}
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         disabled={disableDemote || busyKey === `demote:${admin.id}`}
                         onClick={() => void handleDemote(admin)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#ef4444]/35 bg-[#ef4444]/12 px-2.5 py-1 text-[10px] font-semibold text-[#fca5a5] hover:bg-[#ef4444]/20 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                        className="border-[#ef4444]/35 bg-[#ef4444]/10 text-[#fca5a5] hover:bg-[#ef4444]/20 hover:text-[#fecaca]"
                       >
-                        <ShieldOff className="h-3 w-3" />
+                        <ShieldOff className="h-3.5 w-3.5" />
                         Demote
-                      </button>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -227,115 +347,126 @@ export function AdminsUsersTab({ matchId, token, currentUserId }: AdminsUsersTab
         )}
       </section>
 
-      {/* Autocomplete User Search & Promote */}
+      {/* Search Users & Promote */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#161b22] px-4 py-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
             <UserPlus className="h-4 w-4 text-[#4285f4]" />
-            <h3 className="text-xs font-semibold text-white">Search Users & Promote</h3>
+            <div>
+              <h2 className="text-[14px] font-semibold text-white">Search Users &amp; Promote</h2>
+              <p className="text-xs text-zinc-400">
+                Look up any registered account to promote to admin or manage chat access
+              </p>
+            </div>
           </div>
-          {searching && <span className="text-[10px] text-zinc-500">Searching...</span>}
+          {searching && <span className="text-xs text-zinc-400">Searching...</span>}
         </div>
 
         <div className="p-4 border-b border-white/[0.06]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
-            <input
+          <div className="relative max-w-md">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search registered users by name or email..."
+              placeholder="Search users by name or email..."
               aria-label="Search registered users"
-              className="w-full rounded-xl border border-white/[0.10] bg-[#161b22] py-2 pl-9 pr-3.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/[0.25] focus:outline-none"
+              className="pl-10"
             />
           </div>
         </div>
 
         {searchResults.length === 0 ? (
-          <p className="py-8 text-center text-xs text-zinc-500">
+          <p className="py-10 text-center text-[13px] text-zinc-400">
             {searching ? 'Searching users...' : 'No matching users found.'}
           </p>
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="border-white/[0.06] hover:bg-transparent">
-                <TableHead className="text-[10px] uppercase tracking-wider text-zinc-500">User</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-wider text-zinc-500">Status</TableHead>
-                <TableHead className="text-right text-[10px] uppercase tracking-wider text-zinc-500">Blocked</TableHead>
-                <TableHead className="text-right text-[10px] uppercase tracking-wider text-zinc-500">Actions</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="min-w-[220px]">User</TableHead>
+                <TableHead className="min-w-[160px]">Status</TableHead>
+                <TableHead className="text-right w-[100px]">Blocked</TableHead>
+                <TableHead className="text-right min-w-[220px]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {searchResults.map((u) => {
                 const isSelf = u.id === currentUserId;
                 const isAdmin = u.role === 'admin';
-                const promoteDisabled = isAdmin || u.isChatBanned || busyKey === `promote:${u.id}`;
+                const promoteDisabled =
+                  isAdmin || u.isChatBanned || busyKey === `promote:${u.id}`;
                 return (
-                  <TableRow key={u.id} className="border-white/[0.06]">
+                  <TableRow key={u.id}>
                     <TableCell>
-                      <p className="text-xs font-medium text-white">{u.name}</p>
-                      <p className="text-[10px] text-zinc-500">{u.email}</p>
+                      <p className="text-[13px] font-semibold text-white">{u.name}</p>
+                      <p className="text-xs text-zinc-400">{u.email}</p>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={cn(
-                            'rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase',
+                            'rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase',
                             isAdmin
-                              ? 'border-[#f59e0b]/35 bg-[#f59e0b]/12 text-[#fcd34d]'
-                              : 'border-white/[0.10] bg-[#161b22] text-zinc-300',
+                              ? 'border-[#f59e0b]/40 bg-[#f59e0b]/12 text-[#fcd34d]'
+                              : 'border-white/[0.12] bg-[#161b22] text-zinc-200',
                           )}
                         >
                           {u.role}
                         </span>
                         {u.isChatBanned && (
-                          <span className="rounded border border-[#ef4444]/35 bg-[#ef4444]/12 px-1.5 py-0.5 text-[9px] font-semibold text-[#fca5a5]">
+                          <span className="rounded-md border border-[#ef4444]/40 bg-[#ef4444]/12 px-2 py-0.5 text-[11px] font-semibold text-[#fca5a5]">
                             Banned
                           </span>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right text-xs text-zinc-400 tabular-nums">
+                    <TableCell className="text-right text-[13px] text-zinc-200 tabular-nums">
                       {u.blockedCount}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-1.5">
                         {!isAdmin && (
-                          <button
+                          <Button
                             type="button"
+                            variant="default"
+                            size="sm"
                             disabled={promoteDisabled}
                             onClick={() => void handlePromote(u)}
-                            title={u.isChatBanned ? 'Unban user before promoting' : 'Promote to admin'}
-                            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[10px] font-semibold text-[#090b0f] hover:bg-zinc-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={
+                              u.isChatBanned ? 'Unban user before promoting' : 'Promote to admin'
+                            }
                           >
-                            <UserPlus className="h-3 w-3" />
+                            <UserPlus className="h-3.5 w-3.5" />
                             Promote
-                          </button>
+                          </Button>
                         )}
                         {!isSelf && !isAdmin && (
-                          <button
-                            type="button"
-                            disabled={busyKey === `ban:${u.id}` || busyKey === `unban:${u.id}`}
-                            onClick={() => void handleToggleBan(u)}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-semibold cursor-pointer disabled:opacity-45',
-                              u.isChatBanned
-                                ? 'border-[#4285f4]/35 bg-[#4285f4]/12 text-[#8ab4f8] hover:bg-[#4285f4]/20'
-                                : 'border-[#ef4444]/35 bg-[#ef4444]/12 text-[#fca5a5] hover:bg-[#ef4444]/20',
-                            )}
-                          >
-                            {u.isChatBanned ? (
-                              <>
-                                <UserCheck className="h-3 w-3" />
-                                Unban
-                              </>
-                            ) : (
-                              <>
-                                <Ban className="h-3 w-3" />
-                                Ban
-                              </>
-                            )}
-                          </button>
+                          u.isChatBanned ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busyKey === `unban:${u.id}`}
+                              onClick={() => void handleUnban(u)}
+                              className="border-[#4285f4]/40 bg-[#4285f4]/12 text-[#8ab4f8] hover:bg-[#4285f4]/22 hover:text-white"
+                            >
+                              <UserCheck className="h-3.5 w-3.5" />
+                              Unban
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busyKey === `ban:${u.id}`}
+                              onClick={() => void handleBan(u)}
+                              className="border-[#ef4444]/35 bg-[#ef4444]/10 text-[#fca5a5] hover:bg-[#ef4444]/20 hover:text-[#fecaca]"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              Ban
+                            </Button>
+                          )
                         )}
                       </div>
                     </TableCell>

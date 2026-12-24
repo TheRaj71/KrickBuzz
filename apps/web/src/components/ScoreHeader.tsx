@@ -512,15 +512,15 @@ export function ScoreHeader({
             {/* Active Players Quick Stats (Batters Runs/SR + Bowler Figures/Economy) & This Over */}
             <div className="border-t border-white/[0.06] pt-4 space-y-3">
               {scorecard.status !== 'completed' ? (
-                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1.25fr_1fr]">
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
                   {/* Active Batters Card */}
-                  <div className="rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-2.5 space-y-2">
-                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                  <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
                       <span>Batters</span>
-                      <div className="flex items-center gap-4 tabular-nums">
-                        <span className="w-14 text-right">R (B)</span>
-                        <span className="w-12 text-right hidden sm:inline">4s/6s</span>
-                        <span className="w-12 text-right">SR</span>
+                      <div className="flex shrink-0 items-center gap-3 tabular-nums">
+                        <span className="w-12 text-right">R (B)</span>
+                        <span className="w-10 text-right hidden sm:inline">4s/6s</span>
+                        <span className="w-11 text-right">SR</span>
                       </div>
                     </div>
                     {[
@@ -529,11 +529,11 @@ export function ScoreHeader({
                     ].map((row, idx) => (
                       <div
                         key={idx}
-                        className="flex items-center justify-between gap-2 text-xs"
+                        className="flex items-center justify-between gap-2 text-xs min-w-0"
                       >
                         <span
                           className={cn(
-                            'truncate',
+                            'truncate min-w-0',
                             row.onStrike ? 'font-semibold text-white' : 'font-medium text-zinc-300',
                           )}
                         >
@@ -542,14 +542,14 @@ export function ScoreHeader({
                             <span className="ml-0.5 text-[#4285f4]">*</span>
                           ) : null}
                         </span>
-                        <div className="flex shrink-0 items-center gap-4 tabular-nums">
-                          <span className="w-14 text-right font-semibold text-zinc-100">
+                        <div className="flex shrink-0 items-center gap-3 tabular-nums">
+                          <span className="w-12 text-right font-semibold text-zinc-100 whitespace-nowrap">
                             {row.data ? `${row.data.runs} (${row.data.balls})` : '0 (0)'}
                           </span>
-                          <span className="w-12 text-right text-zinc-400 hidden sm:inline">
+                          <span className="w-10 text-right text-zinc-400 hidden sm:inline whitespace-nowrap">
                             {row.data ? `${row.data.fours}/${row.data.sixes}` : '0/0'}
                           </span>
-                          <span className="w-12 text-right text-zinc-400">
+                          <span className="w-11 text-right text-zinc-400 whitespace-nowrap">
                             {row.data ? row.data.sr : '0.0'}
                           </span>
                         </div>
@@ -558,26 +558,26 @@ export function ScoreHeader({
                   </div>
 
                   {/* Active Bowler & Current Over Card */}
-                  <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-2.5">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                  <div className="min-w-0 overflow-hidden flex flex-col justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-2.5">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
                         <span>Bowler</span>
-                        <div className="flex items-center gap-3.5 tabular-nums">
+                        <div className="flex shrink-0 items-center gap-3 tabular-nums">
                           <span className="w-16 text-right">W-R (O)</span>
-                          <span className="w-11 text-right">ECON</span>
+                          <span className="w-10 text-right">ECON</span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate font-semibold text-white">
+                      <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+                        <span className="truncate min-w-0 font-semibold text-white">
                           {scorecard.bowler ?? '—'}
                         </span>
-                        <div className="flex shrink-0 items-center gap-3.5 tabular-nums">
-                          <span className="w-16 text-right font-semibold text-zinc-100">
+                        <div className="flex shrink-0 items-center gap-3 tabular-nums">
+                          <span className="w-16 text-right font-semibold text-zinc-100 whitespace-nowrap">
                             {activeStats?.bowler
                               ? `${activeStats.bowler.wickets}-${activeStats.bowler.runs} (${activeStats.bowler.overs})`
                               : '0-0 (0.0)'}
                           </span>
-                          <span className="w-11 text-right font-semibold text-[#8ab4f8]">
+                          <span className="w-10 text-right font-semibold text-[#8ab4f8] whitespace-nowrap">
                             {activeStats?.bowler ? activeStats.bowler.econ : '0.00'}
                           </span>
                         </div>
@@ -585,7 +585,7 @@ export function ScoreHeader({
                     </div>
 
                     {scorecard.recentOverBalls.length > 0 && (
-                      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none border-t border-white/[0.06] pt-2">
+                      <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-none border-t border-white/[0.06] pt-2">
                         <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
                           Ov {scorecard.currentOver}
                         </span>

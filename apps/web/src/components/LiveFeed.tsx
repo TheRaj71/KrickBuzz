@@ -1,4 +1,5 @@
 import { Fragment, useMemo } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { MatchMindIcon } from '@/components/BrandIcons';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBallChip, type BallDTO, type ScorecardDTO } from '@krikbuzz/shared';
@@ -6,7 +7,6 @@ import {
   AnimatedCricketBall,
   AnimatedStumpsIcon,
 } from '@/components/cricket/AnimatedCricketIcons';
-import { InningsHighlights } from '@/components/InningsHighlights';
 import { cn } from '@/lib/utils';
 import { getBallChipTone } from '@/lib/formatters';
 
@@ -16,6 +16,7 @@ interface LiveFeedProps {
   loading: boolean;
   isUpcoming?: boolean;
   onJumpToScorecard?: () => void;
+  onJumpToHighlights?: () => void;
 }
 
 export function LiveFeed({
@@ -24,6 +25,7 @@ export function LiveFeed({
   loading,
   isUpcoming = false,
   onJumpToScorecard,
+  onJumpToHighlights,
 }: LiveFeedProps) {
   const ordered = useMemo(() => [...balls].reverse(), [balls]);
 
@@ -40,6 +42,17 @@ export function LiveFeed({
     }
     return map;
   }, [balls]);
+
+  const hasInn1Summary = Boolean(scorecard?.innings1Summary);
+  const hasInn2Summary = Boolean(scorecard?.innings2Summary);
+  const summaryLabel =
+    hasInn1Summary && hasInn2Summary
+      ? 'Innings 1 & 2 AI Summaries ready'
+      : hasInn2Summary
+        ? 'Innings 2 AI Summary ready'
+        : hasInn1Summary
+          ? 'Innings 1 AI Summary ready'
+          : null;
 
   if (isUpcoming && ordered.length === 0) {
     return (
@@ -62,7 +75,7 @@ export function LiveFeed({
       {scorecard && scorecard.recentOverBalls.length > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#11141a] px-4 py-2.5">
           <div className="flex items-center gap-2 overflow-x-auto scrollbar-none min-w-0">
-            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 tabular-nums">
+            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
               This Over ({scorecard.currentOver})
             </span>
             {scorecard.recentOverBalls.map((b) => (
@@ -90,12 +103,22 @@ export function LiveFeed({
         </div>
       )}
 
-      {/* AI Innings Summaries */}
-      {scorecard?.innings2Summary && (
-        <InningsHighlights innings={2} summary={scorecard.innings2Summary} />
-      )}
-      {scorecard?.innings1Summary && (
-        <InningsHighlights innings={1} summary={scorecard.innings1Summary} />
+      {/* Compact 1-line link chip pointing to full AI summaries in Highlights tab */}
+      {summaryLabel && onJumpToHighlights && (
+        <button
+          type="button"
+          onClick={onJumpToHighlights}
+          className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#11141a] px-3.5 py-2 text-left hover:border-white/[0.16] transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <MatchMindIcon size={14} className="shrink-0 text-[#f59e0b]" />
+            <span className="truncate text-xs font-medium text-zinc-200">{summaryLabel}</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#4285f4]">
+            View Highlights
+            <ArrowRight className="h-3.5 w-3.5" />
+          </span>
+        </button>
       )}
 
       {/* Commentary Stream Header */}
@@ -153,7 +176,7 @@ export function LiveFeed({
                 {showOverDivider && overInfo && (
                   <div className="flex items-center justify-between gap-3 bg-[#161b22] px-4 py-2 text-[11px]">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="rounded-md border border-white/[0.10] bg-[#1c222b] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200 tabular-nums">
+                      <span className="rounded-md border border-white/[0.10] bg-[#1c222b] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-zinc-200 tabular-nums">
                         End of Ov {ball.over}
                       </span>
                       <span className="truncate text-zinc-400">
@@ -189,7 +212,7 @@ export function LiveFeed({
                     >
                       {chip}
                     </span>
-                    <span className="text-[10px] font-medium text-zinc-500 tabular-nums">
+                    <span className="text-[11px] font-medium text-zinc-500 tabular-nums">
                       {ball.overLabel}
                     </span>
                   </div>
@@ -217,7 +240,7 @@ export function LiveFeed({
                             )}
                           </span>
                         )}
-                        <span className="text-[10px] text-zinc-600 tabular-nums">
+                        <span className="text-[11px] text-zinc-600 tabular-nums">
                           #{ball.seq}
                         </span>
                       </div>

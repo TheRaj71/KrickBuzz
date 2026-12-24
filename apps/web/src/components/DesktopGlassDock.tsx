@@ -1,6 +1,5 @@
-import { LineChart, ListOrdered, Radio, Target } from 'lucide-react';
+import { ListOrdered, MessageSquare, Radio, Target } from 'lucide-react';
 import GlassSurface, { GlassGroup } from '@/components/GlassSurface';
-import { MatchMindIcon } from '@/components/BrandIcons';
 import { cn } from '@/lib/utils';
 import type { TabKey } from '@/lib/formatters';
 
@@ -12,18 +11,16 @@ interface DesktopGlassDockProps {
 const DOCK_ITEMS: Array<{ key: TabKey; label: string; icon: typeof Radio }> = [
   { key: 'live', label: 'Live', icon: Radio },
   { key: 'scorecard', label: 'Score', icon: ListOrdered },
-  { key: 'graphs', label: 'Graphs', icon: LineChart },
+  { key: 'chat', label: 'Chat', icon: MessageSquare },
   { key: 'predict', label: 'Predict', icon: Target },
 ];
 
 /**
  * Floating Apple Liquid Glass command dock for desktop (`>= 1024px`).
- * Powered directly by React Bits `<GlassGroup merge={18}>` + `<GlassSurface />`
+ * Powered directly by React Bits `<GlassGroup>` + `<GlassSurface />`
  * WebGL2 refraction floating above scrolling match cards, charts, and commentary.
  */
 export function DesktopGlassDock({ activeTab, onSelectTab }: DesktopGlassDockProps) {
-  const isAskActive = activeTab === 'ask';
-
   return (
     <div
       aria-label="Quick navigation dock"
@@ -42,10 +39,10 @@ export function DesktopGlassDock({ activeTab, onSelectTab }: DesktopGlassDockPro
         lightAngle={315}
         shadow={0.55}
         followPointer
-        style={{ display: 'flex', alignItems: 'center', gap: 12 }}
+        style={{ display: 'flex', alignItems: 'center' }}
       >
         <GlassSurface
-          width={276}
+          width={284}
           height={54}
           borderRadius={27}
           tint="#141923"
@@ -83,29 +80,6 @@ export function DesktopGlassDock({ activeTab, onSelectTab }: DesktopGlassDockPro
               );
             })}
           </div>
-        </GlassSurface>
-
-        <GlassSurface
-          width={54}
-          height={54}
-          borderRadius={27}
-          tint={isAskActive ? '#4285f4' : '#141923'}
-          tintOpacity={isAskActive ? 0.36 : 0.22}
-          elasticity={1}
-          interactive
-          intro={false}
-          className="shrink-0"
-        >
-          <button
-            type="button"
-            onClick={() => onSelectTab('ask')}
-            aria-label="Ask Match AI"
-            title="Ask Match AI"
-            aria-current={isAskActive ? 'page' : undefined}
-            className="flex h-full w-full items-center justify-center rounded-full text-white cursor-pointer"
-          >
-            <MatchMindIcon size={20} />
-          </button>
         </GlassSurface>
       </GlassGroup>
     </div>
