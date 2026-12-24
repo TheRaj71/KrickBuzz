@@ -1,5 +1,6 @@
 import { Target, MessageSquare } from 'lucide-react';
 import type { ChatMessageDTO, ScorecardDTO, UserDTO } from '@krikbuzz/shared';
+import { InningsHighlights } from '@/components/InningsHighlights';
 import { PredictRank } from '@/components/PredictRank';
 import { FanChat } from '@/components/FanChat';
 import type { TabKey } from '@/lib/formatters';
@@ -37,6 +38,14 @@ export function RightRail({
 }: RightRailProps) {
   return (
     <aside className="hidden xl:flex w-[320px] 2xl:w-[348px] shrink-0 flex-col gap-4">
+      {/* Live AI Innings Summary Highlights */}
+      {activeTab !== 'highlights' && scorecard?.innings2Summary && (
+        <InningsHighlights innings={2} summary={scorecard.innings2Summary} compact />
+      )}
+      {activeTab !== 'highlights' && scorecard?.innings1Summary && (
+        <InningsHighlights innings={1} summary={scorecard.innings1Summary} compact />
+      )}
+
       {/* Persistent Live Prediction & Leaderboard */}
       {activeTab !== 'predict' ? (
         <PredictRank

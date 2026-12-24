@@ -36,6 +36,7 @@ import {
   type NotificationPreferences,
 } from '@/lib/push';
 import { MatchMindIcon } from '@/components/BrandIcons';
+import { DesktopGlassDock } from '@/components/DesktopGlassDock';
 import { NewsTab } from '@/components/NewsTab';
 import { NotificationSettingsModal } from '@/components/NotificationSettingsModal';
 import { ProfileSettingsModal } from '@/components/ProfileSettingsModal';
@@ -542,34 +543,24 @@ export default function App() {
     <div className="min-h-dvh bg-[#090b0f] canvas-dots text-zinc-100 flex">
       {/* Desktop Left Navigation Sidebar */}
       <DesktopSidebar
-        matches={matches}
-        activeMatchId={matchId}
         activeTab={tab}
-        viewerCountsByMatch={viewerCountsByMatch}
-        searchQuery={searchQuery}
-        searchInputRef={searchInputRef}
         user={auth?.user ?? null}
         notificationsEnabled={pushEnabled}
-        onSearchChange={setSearchQuery}
-        onSelectMatch={handleSelectMatch}
         onSelectTab={setTab}
         onOpenNotifications={handleOpenNotifSettings}
         onOpenProfile={() => setProfileSettingsOpen(true)}
         onOpenAuth={() => setAuthOpen(true)}
-        onLogout={handleLogout}
       />
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Horizontal Match Strip — mobile/tablet only (desktop uses left sidebar) */}
-        <div className="lg:hidden">
-          <MatchStrip
-            matches={matches}
-            activeMatchId={matchId}
-            viewerCountsByMatch={viewerCountsByMatch}
-            onSelectMatch={handleSelectMatch}
-          />
-        </div>
+        {/* Top Horizontal Match Strip */}
+        <MatchStrip
+          matches={matches}
+          activeMatchId={matchId}
+          viewerCountsByMatch={viewerCountsByMatch}
+          onSelectMatch={handleSelectMatch}
+        />
 
         {/* Workspace Grid */}
         <main className="flex-1 w-full px-3 pt-4 pb-28 lg:px-5 lg:pb-10">
@@ -599,18 +590,23 @@ export default function App() {
                 </div>
               )}
 
-              {/* Cricbuzz-style Underline Tab Bar (in-match views only on desktop) */}
-              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08]">
+              {/* Cricbuzz-style Underline Tab Bar (mobile/tablet only — desktop tabs live in left sidebar) */}
+              <div className="lg:hidden flex items-center justify-between gap-2 border-b border-white/[0.08]">
                 <div className="min-w-0 flex-1 overflow-x-auto scrollbar-none">
                   <div
                     role="tablist"
                     aria-label="Match views"
                     className="flex items-center gap-1 min-w-max lg:min-w-0 lg:justify-between lg:gap-0 lg:flex-nowrap"
                   >
-                    {MATCH_TABS.map((t) => {
+                    {MATCH_TABS.filter(
+                      (t) =>
+                        t.key !== 'live' &&
+                        t.key !== 'scorecard' &&
+                        t.key !== 'predict' &&
+                        t.key !== 'chat',
+                    ).map((t) => {
                       const Icon = t.icon;
                       const active = tab === t.key;
-                      const hideOnXl = (t.key === 'predict' || t.key === 'chat') && !active;
                       return (
                         <button
                           key={t.key}
@@ -620,7 +616,6 @@ export default function App() {
                           onClick={() => setTab(t.key)}
                           className={cn(
                             'relative inline-flex items-center gap-1 px-2 xl:px-1.5 2xl:gap-1.5 2xl:px-2.5 py-2.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
-                            hideOnXl && 'xl:hidden',
                             active
                               ? 'text-white'
                               : 'text-zinc-400 hover:text-zinc-200',
@@ -801,6 +796,9 @@ export default function App() {
         isAdmin={auth?.user.role === 'admin'}
         onChange={setTab}
       />
+
+      {/* Desktop Floating Liquid Glass Command Dock */}
+      <DesktopGlassDock activeTab={tab} onSelectTab={setTab} />
 
       {/* Live Broadcast Match Event Overlay */}
       <MatchEventOverlay

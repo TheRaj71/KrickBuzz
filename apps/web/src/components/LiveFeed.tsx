@@ -1,5 +1,4 @@
 import { Fragment, useMemo } from 'react';
-import { ArrowRight } from 'lucide-react';
 import { MatchMindIcon } from '@/components/BrandIcons';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBallChip, type BallDTO, type ScorecardDTO } from '@krikbuzz/shared';
@@ -9,6 +8,7 @@ import {
 } from '@/components/cricket/AnimatedCricketIcons';
 import { cn } from '@/lib/utils';
 import { getBallChipTone } from '@/lib/formatters';
+import { InningsHighlights } from '@/components/InningsHighlights';
 
 interface LiveFeedProps {
   balls: BallDTO[];
@@ -25,7 +25,6 @@ export function LiveFeed({
   loading,
   isUpcoming = false,
   onJumpToScorecard,
-  onJumpToHighlights,
 }: LiveFeedProps) {
   const ordered = useMemo(() => [...balls].reverse(), [balls]);
 
@@ -42,17 +41,6 @@ export function LiveFeed({
     }
     return map;
   }, [balls]);
-
-  const hasInn1Summary = Boolean(scorecard?.innings1Summary);
-  const hasInn2Summary = Boolean(scorecard?.innings2Summary);
-  const summaryLabel =
-    hasInn1Summary && hasInn2Summary
-      ? 'Innings 1 & 2 AI Summaries ready'
-      : hasInn2Summary
-        ? 'Innings 2 AI Summary ready'
-        : hasInn1Summary
-          ? 'Innings 1 AI Summary ready'
-          : null;
 
   if (isUpcoming && ordered.length === 0) {
     return (
@@ -103,22 +91,16 @@ export function LiveFeed({
         </div>
       )}
 
-      {/* Compact 1-line link chip pointing to full AI summaries in Highlights tab */}
-      {summaryLabel && onJumpToHighlights && (
-        <button
-          type="button"
-          onClick={onJumpToHighlights}
-          className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#11141a] px-3.5 py-2 text-left hover:border-white/[0.16] transition-colors cursor-pointer"
-        >
-          <span className="flex items-center gap-2 min-w-0">
-            <MatchMindIcon size={14} className="shrink-0 text-[#f59e0b]" />
-            <span className="truncate text-xs font-medium text-zinc-200">{summaryLabel}</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#4285f4]">
-            View Highlights
-            <ArrowRight className="h-3.5 w-3.5" />
-          </span>
-        </button>
+      {/* AI Innings Summaries — smaller screens only (xl+ shows these in RightRail) */}
+      {(scorecard?.innings2Summary || scorecard?.innings1Summary) && (
+        <div className="space-y-3 xl:hidden">
+          {scorecard.innings2Summary && (
+            <InningsHighlights innings={2} summary={scorecard.innings2Summary} compact />
+          )}
+          {scorecard.innings1Summary && (
+            <InningsHighlights innings={1} summary={scorecard.innings1Summary} compact />
+          )}
+        </div>
       )}
 
       {/* Commentary Stream Header */}
