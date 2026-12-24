@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
   Eye,
@@ -7,12 +7,13 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { MatchInfoDTO, MatchSummaryDTO, ScorecardDTO, UserDTO } from '@krikbuzz/shared';
+import type { BallDTO, MatchInfoDTO, MatchSummaryDTO, ScorecardDTO, UserDTO } from '@krikbuzz/shared';
 import type { ConnectionStatus } from '@/lib/useMatchStream';
 import { TeamFlag } from '@/components/TeamFlag';
 import { UserAvatar } from '@/components/UserAvatar';
 import { LivePulseDot } from '@/components/cricket/AnimatedCricketIcons';
 import { AnimatedNumber, AnimatedScoreline } from '@/components/cricket/AnimatedScoreValue';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import {
   formatCountdown,
@@ -27,6 +28,7 @@ interface ScoreHeaderProps {
   match: MatchSummaryDTO | null;
   matchInfo: MatchInfoDTO | null;
   scorecard: ScorecardDTO | null;
+  balls?: BallDTO[];
   viewerCount: number;
   status: ConnectionStatus;
   lastSavedAt: string | null;
@@ -40,6 +42,7 @@ export function ScoreHeader({
   match,
   matchInfo,
   scorecard,
+  balls = [],
   viewerCount,
   status,
   lastSavedAt,
@@ -49,6 +52,55 @@ export function ScoreHeader({
   onOpenAuth,
 }: ScoreHeaderProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const activeStats = useMemo(() => {
+    if (!scorecard || balls.length === 0) return null;
+    const currentInningsBalls = balls.filter((b) => b.innings === scorecard.innings);
+
+    const calcBatter = (name: string | null | undefined) => {
+      if (!name) return null;
+      let runs = 0;
+      let faced = 0;
+      let fours = 0;
+      let sixes = 0;
+      for (const b of currentInningsBalls) {
+        if (b.striker !== name) continue;
+        const isWide = b.extraType === 'wide';
+        if (!isWide) faced += 1;
+        runs += b.runsBatter;
+        if (b.runsBatter === 4) fours += 1;
+        if (b.runsBatter === 6) sixes += 1;
+      }
+      const sr = faced > 0 ? ((runs / faced) * 100).toFixed(1) : '0.0';
+      return { name, runs, balls: faced, fours, sixes, sr };
+    };
+
+    const calcBowler = (name: string | null | undefined) => {
+      if (!name) return null;
+      let runs = 0;
+      let legalBalls = 0;
+      let wickets = 0;
+      for (const b of currentInningsBalls) {
+        if (b.bowler !== name) continue;
+        if (b.extraType !== 'bye' && b.extraType !== 'leg_bye') {
+          runs += b.totalRuns;
+        }
+        if (b.isLegal) legalBalls += 1;
+        if (b.isWicket && b.wicketKind !== 'run_out') wickets += 1;
+      }
+      const completedOvers = Math.floor(legalBalls / 6);
+      const remBalls = legalBalls % 6;
+      const overs = `${completedOvers}.${remBalls}`;
+      const econ = legalBalls > 0 ? (runs / (legalBalls / 6)).toFixed(2) : '0.00';
+      return { name, runs, legalBalls, overs, wickets, econ };
+    };
+
+    return {
+      striker: calcBatter(scorecard.striker),
+      nonStriker: calcBatter(scorecard.nonStriker),
+      bowler: calcBowler(scorecard.bowler),
+    };
+  }, [balls, scorecard]);
 
   const info = matchInfo ?? match?.meta ?? null;
   const fixtureState = match
@@ -110,6 +162,50 @@ export function ScoreHeader({
               : status === 'live'
                 ? { label: 'LIVE', tone: 'live' as const, cls: 'text-[#4285f4] bg-[#4285f4]/12 border-[#4285f4]/30', active: true }
                 : { label: 'CONNECTING', tone: 'reconnecting' as const, cls: 'text-[#93c5fd] bg-[#3b82f6]/12 border-[#3b82f6]/30', active: false };
+
+  if (!match && !scorecard) {
+    return (
+      <header
+        aria-busy="true"
+        aria-label="Loading scoreboard"
+        className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-2 flex-1">
+            <Skeleton className="h-3 w-44" />
+            <Skeleton className="h-5 w-64 max-w-full" />
+          </div>
+          <Skeleton className="h-6 w-20 rounded-full" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-3">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-8 w-8 rounded-full" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-14" />
+              </div>
+            </div>
+            <Skeleton className="h-7 w-20" />
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-3">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-8 w-8 rounded-full" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-14" />
+              </div>
+            </div>
+            <Skeleton className="h-7 w-16" />
+          </div>
+        </div>
+        <div className="flex items-center justify-between pt-1">
+          <Skeleton className="h-3.5 w-48" />
+          <Skeleton className="h-3.5 w-24" />
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header
@@ -220,7 +316,7 @@ export function ScoreHeader({
       )}
 
       {/* Main Hero Area: Upcoming Countdown OR Live/Completed Scoreboard */}
-      <div className="p-4 lg:p-5">
+      <div className="p-5 lg:p-6">
         {isUpcoming ? (
           <div className="space-y-4">
             {/* Side-by-Side Teams Hero */}
@@ -304,13 +400,13 @@ export function ScoreHeader({
             {/* Primary Live / Completed Score Row */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <TeamFlag
                     team={scorecard.battingTeam}
                     code={scorecard.battingTeam === teamA ? teamACode : teamBCode}
-                    size="md"
+                    size="lg"
                   />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                  <span className="text-sm font-semibold uppercase tracking-wider text-zinc-100">
                     {scorecard.battingTeam}
                   </span>
                   <span className="rounded border border-white/[0.08] bg-[#1c222b] px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
@@ -328,13 +424,13 @@ export function ScoreHeader({
                   )}
                 </div>
 
-                <div className="flex items-baseline gap-3">
+                <div className="flex items-baseline gap-3.5 pt-1">
                   <AnimatedScoreline
                     runs={scorecard.runs}
                     wickets={scorecard.wickets}
-                    className="text-4xl sm:text-5xl font-bold tracking-tight text-white tabular-nums"
+                    className="text-5xl sm:text-[3.5rem] leading-none font-bold tracking-tight text-white tabular-nums"
                   />
-                  <span className="text-base sm:text-lg font-medium text-zinc-400 tabular-nums">
+                  <span className="text-lg sm:text-xl font-medium text-zinc-400 tabular-nums">
                     ({scorecard.overs}
                     <span className="text-zinc-600"> / {scorecard.oversLimit}</span>)
                   </span>
@@ -413,49 +509,124 @@ export function ScoreHeader({
               )
             )}
 
-            {/* Active Players & This Over Strip */}
-            <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Active Players Quick Stats (Batters Runs/SR + Bowler Figures/Economy) & This Over */}
+            <div className="border-t border-white/[0.06] pt-4 space-y-3">
               {scorecard.status !== 'completed' ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                      Bat
-                    </span>
-                    <span className="font-semibold text-white">
-                      {scorecard.striker ?? '—'}*
-                    </span>
-                    <span className="text-zinc-600">/</span>
-                    <span className="text-zinc-300">{scorecard.nonStriker ?? '—'}</span>
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1.25fr_1fr]">
+                  {/* Active Batters Card */}
+                  <div className="rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                      <span>Batters</span>
+                      <div className="flex items-center gap-4 tabular-nums">
+                        <span className="w-14 text-right">R (B)</span>
+                        <span className="w-12 text-right hidden sm:inline">4s/6s</span>
+                        <span className="w-12 text-right">SR</span>
+                      </div>
+                    </div>
+                    {[
+                      { data: activeStats?.striker, name: scorecard.striker, onStrike: true },
+                      { data: activeStats?.nonStriker, name: scorecard.nonStriker, onStrike: false },
+                    ].map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span
+                          className={cn(
+                            'truncate',
+                            row.onStrike ? 'font-semibold text-white' : 'font-medium text-zinc-300',
+                          )}
+                        >
+                          {row.name ?? '—'}
+                          {row.onStrike && row.name ? (
+                            <span className="ml-0.5 text-[#4285f4]">*</span>
+                          ) : null}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-4 tabular-nums">
+                          <span className="w-14 text-right font-semibold text-zinc-100">
+                            {row.data ? `${row.data.runs} (${row.data.balls})` : '0 (0)'}
+                          </span>
+                          <span className="w-12 text-right text-zinc-400 hidden sm:inline">
+                            {row.data ? `${row.data.fours}/${row.data.sixes}` : '0/0'}
+                          </span>
+                          <span className="w-12 text-right text-zinc-400">
+                            {row.data ? row.data.sr : '0.0'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                      Bowl
-                    </span>
-                    <span className="font-medium text-zinc-200">{scorecard.bowler ?? '—'}</span>
+
+                  {/* Active Bowler & Current Over Card */}
+                  <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-[#161b22] px-3.5 py-2.5">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                        <span>Bowler</span>
+                        <div className="flex items-center gap-3.5 tabular-nums">
+                          <span className="w-16 text-right">W-R (O)</span>
+                          <span className="w-11 text-right">ECON</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-white">
+                          {scorecard.bowler ?? '—'}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-3.5 tabular-nums">
+                          <span className="w-16 text-right font-semibold text-zinc-100">
+                            {activeStats?.bowler
+                              ? `${activeStats.bowler.wickets}-${activeStats.bowler.runs} (${activeStats.bowler.overs})`
+                              : '0-0 (0.0)'}
+                          </span>
+                          <span className="w-11 text-right font-semibold text-[#8ab4f8]">
+                            {activeStats?.bowler ? activeStats.bowler.econ : '0.00'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {scorecard.recentOverBalls.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none border-t border-white/[0.06] pt-2">
+                        <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
+                          Ov {scorecard.currentOver}
+                        </span>
+                        {scorecard.recentOverBalls.map((b) => (
+                          <span
+                            key={b.seq}
+                            className={cn(
+                              'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums',
+                              getBallChipTone(b),
+                            )}
+                          >
+                            {b.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
-                <div className="text-xs text-zinc-400">
-                  {info?.toss ? `Toss: ${info.toss}` : 'Full scorecard and analytics available below'}
-                </div>
-              )}
-
-              {scorecard.recentOverBalls.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                  <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
-                    Ov {scorecard.currentOver}
-                  </span>
-                  {scorecard.recentOverBalls.map((b) => (
-                    <span
-                      key={b.seq}
-                      className={cn(
-                        'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums',
-                        getBallChipTone(b),
-                      )}
-                    >
-                      {b.label}
-                    </span>
-                  ))}
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-xs text-zinc-400">
+                    {info?.toss ? `Toss: ${info.toss}` : 'Full scorecard and analytics available below'}
+                  </div>
+                  {scorecard.recentOverBalls.length > 0 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                      <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
+                        Ov {scorecard.currentOver}
+                      </span>
+                      {scorecard.recentOverBalls.map((b) => (
+                        <span
+                          key={b.seq}
+                          className={cn(
+                            'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums',
+                            getBallChipTone(b),
+                          )}
+                        >
+                          {b.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

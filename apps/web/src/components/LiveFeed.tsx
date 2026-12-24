@@ -1,5 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import { MatchMindIcon } from '@/components/BrandIcons';
+import { Skeleton } from '@/components/ui/skeleton';
 import { formatBallChip, type BallDTO, type ScorecardDTO } from '@krikbuzz/shared';
 import {
   AnimatedCricketBall,
@@ -108,12 +109,22 @@ export function LiveFeed({
       </div>
 
       {loading && ordered.length === 0 ? (
-        <div className="space-y-2">
+        <div className="space-y-2" aria-busy="true" aria-label="Loading live commentary">
           {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="h-20 rounded-2xl border border-white/[0.06] bg-[#11141a] animate-pulse"
-            />
+              className="flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-[#11141a] p-4"
+            >
+              <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-3 w-12" />
+                  <Skeleton className="h-3 w-28" />
+                </div>
+                <Skeleton className="h-3.5 w-full" />
+                <Skeleton className="h-3.5 w-3/4" />
+              </div>
+            </div>
           ))}
         </div>
       ) : ordered.length === 0 ? (

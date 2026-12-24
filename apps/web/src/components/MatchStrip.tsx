@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import type { MatchSummaryDTO } from '@krikbuzz/shared';
 import { TeamFlag } from '@/components/TeamFlag';
 import { LivePulseDot } from '@/components/cricket/AnimatedCricketIcons';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { formatViewerCount, getMatchTeamDisplay } from '@/lib/formatters';
 
@@ -42,7 +43,44 @@ export function MatchStrip({
     return fixtureState === filter;
   });
 
-  if (matches.length === 0) return null;
+  if (matches.length === 0) {
+    return (
+      <section
+        aria-label="Loading matches"
+        aria-busy="true"
+        className="border-b border-white/[0.08] bg-[#0d1016]"
+      >
+        <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2 lg:px-5">
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-5 w-20 rounded-md" />
+          <Skeleton className="h-5 w-20 rounded-md" />
+          <Skeleton className="h-5 w-20 rounded-md" />
+        </div>
+        <div className="flex gap-2.5 overflow-hidden px-3 py-3 lg:px-5">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="w-[260px] shrink-0 rounded-xl border border-white/[0.08] bg-[#11141a] p-3 space-y-2.5"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3 w-32" />
+                <Skeleton className="h-4 w-9 rounded-full" />
+              </div>
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 w-16" />
+              </div>
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 w-14" />
+              </div>
+              <Skeleton className="h-3 w-36" />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

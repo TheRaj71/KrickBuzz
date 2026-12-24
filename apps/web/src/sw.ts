@@ -33,8 +33,8 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
       self.registration.showNotification(data.title ?? 'WICKET! Krikbuzz Live', {
         body: data.body ?? 'A wicket just fell — tap to follow live!',
-        icon: '/icon.svg',
-        badge: '/icon.svg',
+        icon: '/icon-192.png',
+        badge: '/favicon-32.png',
         tag: data.tag ?? 'krikbuzz-wicket',
         data: { url: data.matchId ? `/?matchId=${encodeURIComponent(data.matchId)}` : '/' },
       }),

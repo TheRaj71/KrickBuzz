@@ -80,33 +80,20 @@ export function MatchMindIcon({ className, size = 18 }: BrandIconProps) {
   );
 }
 
-/** Refined geometric solid cricket-seam / stadium crest icon mark (no gradients). */
+/** Unique Krikbuzz Live batsman-pulse emblem mark. */
 export function KrikbuzzLogo({ className, size = 28 }: BrandIconProps) {
   return (
-    <svg
+    <img
+      src="/logo.png"
+      alt="Krikbuzz Live"
       width={size}
       height={size}
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-      className={cn('shrink-0', className)}
-    >
-      <rect width="32" height="32" rx="9" fill="#4285f4" />
-      <circle cx="16" cy="16" r="9.5" fill="#090b0f" />
-      <path
-        d="M9.6 10.2C13.6 12.5 16 15.8 18.2 22.8"
-        stroke="#4285f4"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-      <path
-        d="M13.8 9.2C17.2 11.4 19.6 14.8 21.8 20.6"
-        stroke="#4285f4"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeDasharray="1.5 2.4"
-      />
-      <circle cx="22.8" cy="9.6" r="2.2" fill="#f4f5f7" />
-    </svg>
+      style={{ width: size, height: size }}
+      className={cn(
+        'shrink-0 rounded-[9px] border border-white/[0.12] bg-[#090b0f] object-cover select-none',
+        className,
+      )}
+      draggable={false}
+    />
   );
 }

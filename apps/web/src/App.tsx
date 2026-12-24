@@ -546,6 +546,7 @@ export default function App() {
                 match={currentMatch}
                 matchInfo={matchInfo}
                 scorecard={stream.scorecard}
+                balls={mergedBalls}
                 viewerCount={stream.viewerCount}
                 status={stream.status}
                 lastSavedAt={stream.lastSavedAt}
