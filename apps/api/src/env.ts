@@ -26,6 +26,7 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().trim().toLowerCase().default('admin@krikbuzz.live'),
   ADMIN_PASSWORD: z.string().default('admin123'),
   ADMIN_NAME: z.string().default('Match Admin'),
+  METRICS_TOKEN: z.string().default(''),
 
   ENABLE_SIMULATOR: boolFromEnv.default(true),
   SINGLE_INSTANCE_ECO: boolFromEnv.default(false),

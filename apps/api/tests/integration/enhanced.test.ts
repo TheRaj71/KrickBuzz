@@ -623,13 +623,20 @@ describe('Krikbuzz Live R1-R4 enhanced acceptance tests (live stack)', () => {
     }
     expect(exportedMetricTexts.length).toBeGreaterThanOrEqual(1);
 
-    // Explicitly verify API_BASE/metrics returns 200
-    const mainMetricsRes = await fetch(`${API_BASE}/metrics`);
+    // Explicitly verify direct metrics endpoint returns 200 and public proxy blocks /metrics (403)
+    const metricsHeaders: Record<string, string> = process.env.METRICS_TOKEN
+      ? { Authorization: `Bearer ${process.env.METRICS_TOKEN}` }
+      : {};
+    const mainMetricsUrl = process.env.METRICS_URL ?? 'http://localhost:4001/metrics';
+    const mainMetricsRes = await fetch(mainMetricsUrl, { headers: metricsHeaders });
     expect(mainMetricsRes.status).toBe(200);
     const mainMetricsText = await mainMetricsRes.text();
     for (const metric of REQUIRED_METRICS) {
       expect(mainMetricsText).toContain(metric);
     }
+
+    const proxyMetricsRes = await fetch(`${API_BASE}/metrics`);
+    expect([401, 403]).toContain(proxyMetricsRes.status);
 
     // Parse all exported metric names from Prometheus exposition text
     const exportedNames = new Set<string>();
