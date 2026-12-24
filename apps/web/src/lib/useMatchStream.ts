@@ -14,12 +14,14 @@ export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline
 export interface UseMatchStreamOptions {
   currentUserId?: string;
   onUserBanUpdated?: (isChatBanned: boolean) => void;
+  onMatchStarted?: (payload: { matchId: string; title: string }) => void;
 }
 
 export interface UseMatchStreamResult {
   scorecard: ScorecardDTO | null;
   balls: BallDTO[];
   chatMessages: ChatMessageDTO[];
+  chatCooldownSec: number;
   viewerCount: number;
   status: ConnectionStatus;
   lastSavedAt: string | null;
@@ -38,6 +40,7 @@ export function useMatchStream(
   const [scorecard, setScorecard] = useState<ScorecardDTO | null>(null);
   const [balls, setBalls] = useState<BallDTO[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessageDTO[]>([]);
+  const [chatCooldownSec, setChatCooldownSec] = useState<number>(15);
   const [viewerCount, setViewerCount] = useState<number>(0);
   const [status, setStatus] = useState<ConnectionStatus>(
     navigator.onLine ? 'connecting' : 'offline',
@@ -57,11 +60,15 @@ export function useMatchStream(
   const onUserBanUpdatedRef = useRef<((isChatBanned: boolean) => void) | undefined>(
     options?.onUserBanUpdated,
   );
+  const onMatchStartedRef = useRef<UseMatchStreamOptions['onMatchStarted']>(
+    options?.onMatchStarted,
+  );
 
   useEffect(() => {
     currentUserIdRef.current = options?.currentUserId;
     onUserBanUpdatedRef.current = options?.onUserBanUpdated;
-  }, [options?.currentUserId, options?.onUserBanUpdated]);
+    onMatchStartedRef.current = options?.onMatchStarted;
+  }, [options?.currentUserId, options?.onUserBanUpdated, options?.onMatchStarted]);
 
   useEffect(() => {
     scorecardRef.current = scorecard;
@@ -200,6 +207,14 @@ export function useMatchStream(
               setLoading(false);
               break;
             }
+            case 'match_started': {
+              cycleRef.current = msg.cycle;
+              setScorecard(msg.scorecard);
+              persistSnapshot(msg.scorecard, ballsRef.current);
+              setLoading(false);
+              onMatchStartedRef.current?.({ matchId: msg.matchId, title: msg.title });
+              break;
+            }
             case 'innings_summary': {
               setScorecard((prev) => {
                 if (!prev) return prev;
@@ -229,6 +244,12 @@ export function useMatchStream(
             case 'user_ban_updated': {
               if (currentUserIdRef.current && msg.userId === currentUserIdRef.current) {
                 onUserBanUpdatedRef.current?.(msg.isChatBanned);
+              }
+              break;
+            }
+            case 'chat_config': {
+              if (msg.matchId === matchId && typeof msg.cooldownSeconds === 'number') {
+                setChatCooldownSec(Math.max(0, msg.cooldownSeconds));
               }
               break;
             }
@@ -288,6 +309,15 @@ export function useMatchStream(
       .getChat(matchId)
       .then((res) => {
         if (!disposed) setChatMessages(res.messages);
+      })
+      .catch(() => {});
+
+    api
+      .getChatConfig(matchId)
+      .then((res) => {
+        if (!disposed && typeof res.cooldownSeconds === 'number') {
+          setChatCooldownSec(Math.max(0, res.cooldownSeconds));
+        }
       })
       .catch(() => {});
 
@@ -362,6 +392,7 @@ export function useMatchStream(
     scorecard,
     balls,
     chatMessages,
+    chatCooldownSec,
     viewerCount,
     status,
     lastSavedAt,

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { env } from '../env.js';
 import { hashPassword } from '../auth/password.js';
 import { createInitialMatchState } from '../cricket/rosters.js';
+import { seedAdditionalMatches } from './seedMatches.js';
 
 const { Pool } = pg;
 
@@ -71,6 +72,8 @@ export async function runMigrationsAndSeed(): Promise<void> {
         JSON.stringify(initialState),
       ],
     );
+
+    await seedAdditionalMatches(client);
 
     await client.query('COMMIT');
   } catch (err) {

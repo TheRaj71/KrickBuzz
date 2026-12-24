@@ -7,6 +7,7 @@ import {
 } from '../db/queries.js';
 import { buildMatchSummary } from '../cricket/engine.js';
 import { buildMatchFactSheet } from '../cricket/factSheet.js';
+import { getMatchInfoForMatch } from '../cricket/matchCatalog.js';
 import { getCachedBallsSince, getMatchViewerCount } from '../redis/cache.js';
 
 export async function matchRoutes(app: FastifyInstance): Promise<void> {
@@ -18,7 +19,10 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
           getRecentBallsForInnings(row.id, row.cycle, row.current_innings, 12),
           getMatchViewerCount(row.id),
         ]);
-        return buildMatchSummary(row, recent, viewerCount);
+        return {
+          ...buildMatchSummary(row, recent, viewerCount),
+          meta: getMatchInfoForMatch(row),
+        };
       }),
     );
     return { matches };
@@ -33,7 +37,20 @@ export async function matchRoutes(app: FastifyInstance): Promise<void> {
       getRecentBallsForInnings(row.id, row.cycle, row.current_innings, 12),
       getMatchViewerCount(row.id),
     ]);
-    return { match: buildMatchSummary(row, recent, viewerCount) };
+    return {
+      match: {
+        ...buildMatchSummary(row, recent, viewerCount),
+        meta: getMatchInfoForMatch(row),
+      },
+    };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/matches/:id/info', async (req, reply) => {
+    const row = await getMatchById(req.params.id);
+    if (!row) {
+      return reply.code(404).send({ error: 'Match not found' });
+    }
+    return { info: getMatchInfoForMatch(row) };
   });
 
   app.get<{ Params: { id: string } }>('/api/matches/:id/viewers', async (req, reply) => {

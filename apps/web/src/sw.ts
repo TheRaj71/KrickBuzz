@@ -7,7 +7,7 @@ declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
 };
 
-precacheAndRoute(self.__WB_MANIFEST);
+precacheAndRoute(self.__WB_MANIFEST ?? []);
 cleanupOutdatedCaches();
 
 // Offline scorecard API fallback: NetworkFirst for GET /api/matches*

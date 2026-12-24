@@ -9,19 +9,37 @@ import {
 import { wsHub } from '../ws/hub.js';
 import { generateGeminiText, isGeminiConfigured } from './gemini.js';
 
+function pickTemplate(options: string[], seed: number): string {
+  return options[Math.abs(seed) % options.length] ?? options[0] ?? '';
+}
+
 /**
  * Deterministic, ball-data-only commentary fallback.
  * Uses strictly the fields on the BallDTO — never invents external context.
+ * Rotates through varied broadcast lines when zero viewers are watching to save AI tokens.
  */
 export function buildFallbackCommentary(ball: BallDTO): string {
   const lead = `${ball.overLabel}: ${ball.bowler} to ${ball.striker}`;
   if (ball.isWicket) {
     const out = ball.dismissedBatter ?? ball.striker;
     const kind = (ball.wicketKind ?? 'out').replace('_', ' ');
-    return `${lead} — OUT! ${out} dismissed (${kind}) by ${ball.bowler}.`;
+    return pickTemplate(
+      [
+        `${lead} — OUT! ${out} dismissed (${kind}) by ${ball.bowler}.`,
+        `${lead} — Breakthrough! ${ball.bowler} removes ${out} (${kind}).`,
+        `${lead} — WICKET! ${out} has to walk back (${kind}).`,
+      ],
+      ball.seq,
+    );
   }
   if (ball.extraType === 'wide') {
-    return `${lead} — Wide ball, ${ball.totalRuns} extra run${ball.totalRuns === 1 ? '' : 's'} added.`;
+    return pickTemplate(
+      [
+        `${lead} — Wide ball, ${ball.totalRuns} extra run${ball.totalRuns === 1 ? '' : 's'} added.`,
+        `${lead} — Strays down the line, called wide (+${ball.totalRuns}).`,
+      ],
+      ball.seq,
+    );
   }
   if (ball.extraType === 'no_ball') {
     const batNote = ball.runsBatter > 0 ? ` plus ${ball.runsBatter} off the bat` : '';
@@ -32,15 +50,53 @@ export function buildFallbackCommentary(ball: BallDTO): string {
     return `${lead} — ${ball.runsExtras} ${label}${ball.runsExtras === 1 ? '' : 's'} taken.`;
   }
   if (ball.runsBatter === 6) {
-    return `${lead} — SIX! ${ball.striker} launches ${ball.bowler} cleanly over the rope.`;
+    return pickTemplate(
+      [
+        `${lead} — SIX! ${ball.striker} launches ${ball.bowler} cleanly over the rope.`,
+        `${lead} — Maximum! Huge strike from ${ball.striker} for six.`,
+        `${lead} — Right out of the middle, ${ball.striker} sends it sailing for SIX.`,
+      ],
+      ball.seq,
+    );
   }
   if (ball.runsBatter === 4) {
-    return `${lead} — FOUR! Crisp stroke by ${ball.striker} for a boundary.`;
+    return pickTemplate(
+      [
+        `${lead} — FOUR! Crisp stroke by ${ball.striker} for a boundary.`,
+        `${lead} — Timed cleanly by ${ball.striker}, races away for FOUR.`,
+        `${lead} — Pierces the gap! Four more off ${ball.striker}'s bat.`,
+      ],
+      ball.seq,
+    );
   }
   if (ball.runsBatter === 0) {
-    return `${lead} — Dot ball. Tight line from ${ball.bowler} keeps ${ball.striker} quiet.`;
+    return pickTemplate(
+      [
+        `${lead} — Dot ball. Tight line from ${ball.bowler} keeps ${ball.striker} quiet.`,
+        `${lead} — No run. Disciplined length from ${ball.bowler}.`,
+        `${lead} — Defended solidly by ${ball.striker}, no score.`,
+        `${lead} — Good pressure from ${ball.bowler}, another dot delivery.`,
+      ],
+      ball.seq,
+    );
   }
-  return `${lead} — ${ball.runsBatter} run${ball.runsBatter === 1 ? '' : 's'} taken, rotating the strike.`;
+  if (ball.runsBatter === 1) {
+    return pickTemplate(
+      [
+        `${lead} — Single taken, ${ball.striker} rotates the strike.`,
+        `${lead} — Worked away for 1 run, keeps the scoreboard ticking.`,
+        `${lead} — Quick single stolen off ${ball.bowler}.`,
+      ],
+      ball.seq,
+    );
+  }
+  return pickTemplate(
+    [
+      `${lead} — ${ball.runsBatter} runs taken, smart running between the wickets.`,
+      `${lead} — Pushed into space for ${ball.runsBatter} runs.`,
+    ],
+    ball.seq,
+  );
 }
 
 /**

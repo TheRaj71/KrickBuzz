@@ -3,14 +3,18 @@ import type {
   AdminUserDTO,
   AuthResponse,
   BallDTO,
+  ChatAppealDTO,
+  ChatConfigDTO,
   ChatMessageDTO,
   CustomOutcome,
   LeaderboardEntryDTO,
   MatchFactSheetDTO,
+  MatchInfoDTO,
   MatchSummaryDTO,
   ModerationAction,
   ModerationLogDTO,
   ModerationSource,
+  NewsResponseDTO,
   OAuthProvidersDTO,
   PredictionBucket,
   PredictionDTO,
@@ -31,8 +35,12 @@ export class ApiError extends Error {
   retryAfterMs?: number;
   code?: string;
   source?: string;
+  sourceLabel?: string;
   confidence?: number;
+  strikeCount?: number;
   reason?: string;
+  muted?: boolean;
+  banned?: boolean;
 
   constructor(
     status: number,
@@ -41,8 +49,12 @@ export class ApiError extends Error {
       retryAfterMs?: number;
       code?: string;
       source?: string;
+      sourceLabel?: string;
       confidence?: number;
+      strikeCount?: number;
       reason?: string;
+      muted?: boolean;
+      banned?: boolean;
     },
   ) {
     super(message);
@@ -50,8 +62,12 @@ export class ApiError extends Error {
     this.retryAfterMs = opts?.retryAfterMs;
     this.code = opts?.code;
     this.source = opts?.source;
+    this.sourceLabel = opts?.sourceLabel;
     this.confidence = opts?.confidence;
+    this.strikeCount = opts?.strikeCount;
     this.reason = opts?.reason;
+    this.muted = opts?.muted;
+    this.banned = opts?.banned;
   }
 }
 
@@ -76,8 +92,12 @@ async function request<T>(
       retryAfterMs: typeof data.retryAfterMs === 'number' ? data.retryAfterMs : undefined,
       code: typeof data.code === 'string' ? data.code : undefined,
       source: typeof data.source === 'string' ? data.source : undefined,
+      sourceLabel: typeof data.sourceLabel === 'string' ? data.sourceLabel : undefined,
       confidence: typeof data.confidence === 'number' ? data.confidence : undefined,
+      strikeCount: typeof data.strikeCount === 'number' ? data.strikeCount : undefined,
       reason: typeof data.reason === 'string' ? data.reason : undefined,
+      muted: Boolean(data.muted),
+      banned: Boolean(data.banned),
     });
   }
   return data as T;
@@ -112,6 +132,19 @@ export const api = {
 
   me: (token: string) => request<{ user: UserDTO }>('/api/auth/me', { token }),
 
+  uploadAvatar: (token: string, dataUrl: string) =>
+    request<{ user: UserDTO }>('/api/auth/avatar', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ dataUrl }),
+    }),
+
+  removeAvatar: (token: string) =>
+    request<{ user: UserDTO }>('/api/auth/avatar', {
+      method: 'DELETE',
+      token,
+    }),
+
   oauthProviders: () => request<OAuthProvidersDTO>('/api/auth/providers'),
 
   oauthExchange: (code: string) =>
@@ -121,6 +154,18 @@ export const api = {
     }),
 
   listMatches: () => request<{ matches: MatchSummaryDTO[] }>('/api/matches'),
+
+  getMatchInfo: (matchId: string) =>
+    request<{ info: MatchInfoDTO }>(`/api/matches/${encodeURIComponent(matchId)}/info`),
+
+  getNews: (opts?: { category?: string; q?: string; refresh?: boolean }) => {
+    const params = new URLSearchParams();
+    if (opts?.category && opts.category !== 'All') params.set('category', opts.category);
+    if (opts?.q) params.set('q', opts.q);
+    if (opts?.refresh) params.set('refresh', '1');
+    const qs = params.toString();
+    return request<NewsResponseDTO>(`/api/news${qs ? `?${qs}` : ''}`);
+  },
 
   getMatchViewers: (matchId: string) =>
     request<{ matchId: string; viewerCount: number }>(
@@ -162,6 +207,46 @@ export const api = {
 
   getChat: (matchId: string) =>
     request<{ messages: ChatMessageDTO[] }>(`/api/matches/${encodeURIComponent(matchId)}/chat`),
+
+  getChatConfig: (matchId: string) =>
+    request<ChatConfigDTO>(`/api/matches/${encodeURIComponent(matchId)}/chat/config`),
+
+  setAdminChatCooldown: (matchId: string, token: string, cooldownSeconds: number) =>
+    request<ChatConfigDTO>(`/api/admin/matches/${encodeURIComponent(matchId)}/chat/config`, {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ cooldownSeconds }),
+    }),
+
+  submitChatAppeal: (matchId: string, token: string, reason: string) =>
+    request<{ appeal: ChatAppealDTO }>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat/appeals`,
+      {
+        method: 'POST',
+        token,
+        body: JSON.stringify({ reason }),
+      },
+    ),
+
+  listAdminAppeals: (token: string, status?: 'open' | 'resolved' | 'dismissed') => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ appeals: ChatAppealDTO[] }>(`/api/admin/appeals${qs}`, { token });
+  },
+
+  resolveAdminAppeal: (
+    token: string,
+    appealId: string,
+    action: 'unblock' | 'dismiss',
+    note?: string,
+  ) =>
+    request<{ ok: boolean; status: string }>(
+      `/api/admin/appeals/${encodeURIComponent(appealId)}/resolve`,
+      {
+        method: 'POST',
+        token,
+        body: JSON.stringify({ action, ...(note ? { note } : {}) }),
+      },
+    ),
 
   sendChat: (matchId: string, token: string, text: string) =>
     request<{ message: ChatMessageDTO }>(`/api/matches/${encodeURIComponent(matchId)}/chat`, {

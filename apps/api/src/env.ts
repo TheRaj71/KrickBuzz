@@ -58,6 +58,12 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().default(''),
   VAPID_PRIVATE_KEY: z.string().default(''),
   VAPID_SUBJECT: z.string().default('mailto:admin@krikbuzz.live'),
+
+  AWS_ENDPOINT_URL_S3: z.string().default(''),
+  AWS_ACCESS_KEY_ID: z.string().default(''),
+  AWS_SECRET_ACCESS_KEY: z.string().default(''),
+  AWS_REGION: z.string().default('us-east-2'),
+  S3_BUCKET: z.string().default('krickbuzz'),
 });
 
 const parsed = envSchema.safeParse(process.env);

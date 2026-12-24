@@ -1,6 +1,7 @@
 import type {
   AdminUserDTO,
   BallDTO,
+  ChatAppealDTO,
   ChatMessageDTO,
   ExtraType,
   InningsSummary,
@@ -376,12 +377,15 @@ export async function getRecentChatMessages(
     cycle: number;
     user_id: string;
     user_name: string;
+    user_avatar_url: string | null;
     text: string;
     created_at: Date;
   }>(
-    `SELECT * FROM chat_messages
-     WHERE match_id = $1 AND cycle = $2 AND deleted_at IS NULL
-     ORDER BY created_at DESC
+    `SELECT cm.*, u.avatar_url AS user_avatar_url
+     FROM chat_messages cm
+     LEFT JOIN users u ON u.id = cm.user_id
+     WHERE cm.match_id = $1 AND cm.cycle = $2 AND cm.deleted_at IS NULL
+     ORDER BY cm.created_at DESC
      LIMIT $3`,
     [matchId, cycle, limit],
   );
@@ -393,6 +397,7 @@ export async function getRecentChatMessages(
       cycle: Number(r.cycle),
       userId: r.user_id,
       userName: r.user_name,
+      userAvatarUrl: r.user_avatar_url,
       text: r.text,
       createdAt: r.created_at.toISOString(),
     }));
@@ -809,4 +814,130 @@ export async function getAllPushSubscriptions(): Promise<
 
 export async function deletePushSubscription(endpoint: string): Promise<void> {
   await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+}
+
+export async function setMatchPaused(matchId: string, isPaused: boolean): Promise<void> {
+  await pool.query(
+    'UPDATE matches SET is_paused = $2, updated_at = NOW() WHERE id = $1',
+    [matchId, isPaused],
+  );
+}
+
+export async function getUserModerationLogs(
+  userId: string,
+  limit = 30,
+): Promise<ModerationLogDTO[]> {
+  if (!UUID_RE.test(userId)) return [];
+  const res = await pool.query<DbModerationLogRow>(
+    `SELECT * FROM moderation_logs
+     WHERE user_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [userId, limit],
+  );
+  return res.rows.map(mapModerationLogRow);
+}
+
+interface DbChatAppealRow {
+  id: string;
+  match_id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  reason: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  strike_count: number;
+  admin_note: string | null;
+  resolved_at: Date | null;
+  created_at: Date;
+}
+
+export async function createChatAppeal(params: {
+  matchId: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  reason: string;
+  strikeCount: number;
+}): Promise<ChatAppealDTO> {
+  const res = await pool.query<DbChatAppealRow>(
+    `INSERT INTO chat_appeals (match_id, user_id, user_name, user_email, reason, strike_count)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING *`,
+    [
+      params.matchId,
+      params.userId,
+      params.userName,
+      params.userEmail,
+      params.reason,
+      params.strikeCount,
+    ],
+  );
+  const r = res.rows[0]!;
+  const incidents = await getUserModerationLogs(r.user_id, 20);
+  return {
+    id: r.id,
+    matchId: r.match_id,
+    userId: r.user_id,
+    userName: r.user_name,
+    userEmail: r.user_email,
+    reason: r.reason,
+    status: r.status,
+    strikeCount: Number(r.strike_count),
+    adminNote: r.admin_note,
+    createdAt: r.created_at.toISOString(),
+    resolvedAt: r.resolved_at ? r.resolved_at.toISOString() : null,
+    incidents,
+  };
+}
+
+export async function listChatAppeals(
+  status?: 'open' | 'resolved' | 'dismissed',
+  limit = 50,
+): Promise<ChatAppealDTO[]> {
+  const res = status
+    ? await pool.query<DbChatAppealRow>(
+        `SELECT * FROM chat_appeals WHERE status = $1 ORDER BY created_at DESC LIMIT $2`,
+        [status, limit],
+      )
+    : await pool.query<DbChatAppealRow>(
+        `SELECT * FROM chat_appeals ORDER BY (status = 'open') DESC, created_at DESC LIMIT $1`,
+        [limit],
+      );
+  return Promise.all(
+    res.rows.map(async (r) => ({
+      id: r.id,
+      matchId: r.match_id,
+      userId: r.user_id,
+      userName: r.user_name,
+      userEmail: r.user_email,
+      reason: r.reason,
+      status: r.status,
+      strikeCount: Number(r.strike_count),
+      adminNote: r.admin_note,
+      createdAt: r.created_at.toISOString(),
+      resolvedAt: r.resolved_at ? r.resolved_at.toISOString() : null,
+      incidents: await getUserModerationLogs(r.user_id, 25),
+    })),
+  );
+}
+
+export async function resolveChatAppeal(params: {
+  appealId: string;
+  status: 'resolved' | 'dismissed';
+  adminId: string;
+  adminNote: string | null;
+}): Promise<DbChatAppealRow | null> {
+  if (!UUID_RE.test(params.appealId)) return null;
+  const res = await pool.query<DbChatAppealRow>(
+    `UPDATE chat_appeals
+     SET status = $2,
+         admin_note = $3,
+         resolved_by = $4,
+         resolved_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [params.appealId, params.status, params.adminNote, params.adminId],
+  );
+  return res.rows[0] ?? null;
 }

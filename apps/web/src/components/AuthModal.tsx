@@ -1,7 +1,24 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
 import type { OAuthProvidersDTO, UserDTO } from '@krikbuzz/shared';
-import { api, API_BASE, ApiError } from '../lib/api';
+import { api, API_BASE, ApiError } from '@/lib/api';
+import { GitHubIcon, GoogleIcon, KrikbuzzLogo } from '@/components/BrandIcons';
+import GlassSurface from '@/components/GlassSurface';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { useIsDesktop } from '@/lib/useMediaQuery';
+import { cn } from '@/lib/utils';
 
 interface AuthModalProps {
   open: boolean;
@@ -10,6 +27,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
+  const isDesktop = useIsDesktop();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -24,15 +42,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
       .oauthProviders()
       .then(setProviders)
       .catch(() => {});
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, [open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,40 +64,40 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
 
   const hasOAuth = providers.google || providers.github;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-3"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="auth-modal-title"
-    >
-      <div className="glass-strong w-full max-w-sm rounded-3xl p-5 animate-ball-pop">
-        <div className="flex items-center justify-between">
-          <h2 id="auth-modal-title" className="font-display text-lg font-bold text-white">
-            {mode === 'login' ? 'Welcome Back' : 'Join Krikbuzz Live'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close sign in dialog"
-            className="glass-pill flex h-8 w-8 items-center justify-center rounded-full text-slate-300 hover:text-white cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 rounded-2xl bg-black/30 p-1 border border-white/10">
+  const formBody = (
+    <div className="space-y-4">
+      {/* Mode Switch — Nested Liquid Glass */}
+      <GlassSurface
+        width="100%"
+        height={42}
+        borderRadius={16}
+        cutout
+        tint="#18202c"
+        tintOpacity={0.2}
+        frost={6}
+        refraction={0.85}
+        depth={12}
+        shine={1.2}
+        shadow={0.2}
+        interactive={false}
+        followPointer
+        intro={false}
+        adaptive={false}
+        className="w-full"
+      >
+        <div className="grid h-full w-full grid-cols-2 p-1">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setError(null);
             }}
-            className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
-              mode === 'login' ? 'bg-white/15 text-white' : 'text-slate-400'
-            }`}
+            className={cn(
+              'rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+              mode === 'login' ? 'bg-white text-[#090b0f]' : 'text-zinc-300 hover:text-white',
+            )}
           >
-            Log In
+            Sign In
           </button>
           <button
             type="button"
@@ -95,84 +105,277 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
               setMode('signup');
               setError(null);
             }}
-            className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
-              mode === 'signup' ? 'bg-white/15 text-white' : 'text-slate-400'
-            }`}
+            className={cn(
+              'rounded-xl text-xs font-semibold transition-colors cursor-pointer',
+              mode === 'signup' ? 'bg-white text-[#090b0f]' : 'text-zinc-300 hover:text-white',
+            )}
           >
-            Sign Up
+            Create Account
           </button>
         </div>
+      </GlassSurface>
 
-        {hasOAuth && (
-          <div className="mt-4 space-y-2">
-            {providers.google && (
+      {/* OAuth Buttons — Nested Liquid Glass */}
+      {hasOAuth && (
+        <div className="space-y-2.5">
+          {providers.google && (
+            <GlassSurface
+              width="100%"
+              height={42}
+              borderRadius={15}
+              cutout
+              tint="#ffffff"
+              tintOpacity={0.1}
+              frost={6}
+              refraction={0.95}
+              depth={14}
+              dispersion={0.18}
+              shine={1.3}
+              shadow={0.25}
+              elasticity={1}
+              interactive
+              followPointer
+              intro={false}
+              adaptive={false}
+              className="w-full"
+            >
               <a
                 href={`${API_BASE}/api/auth/oauth/google`}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/10 py-2.5 text-xs font-semibold text-white transition hover:bg-white/15"
+                className="flex h-full w-full items-center justify-center gap-2.5 text-xs font-semibold text-white"
               >
+                <GoogleIcon className="h-4 w-4 shrink-0" />
                 Continue with Google
               </a>
-            )}
-            {providers.github && (
+            </GlassSurface>
+          )}
+          {providers.github && (
+            <GlassSurface
+              width="100%"
+              height={42}
+              borderRadius={15}
+              cutout
+              tint="#ffffff"
+              tintOpacity={0.1}
+              frost={6}
+              refraction={0.95}
+              depth={14}
+              dispersion={0.18}
+              shine={1.3}
+              shadow={0.25}
+              elasticity={1}
+              interactive
+              followPointer
+              intro={false}
+              adaptive={false}
+              className="w-full"
+            >
               <a
                 href={`${API_BASE}/api/auth/oauth/github`}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/10 py-2.5 text-xs font-semibold text-white transition hover:bg-white/15"
+                className="flex h-full w-full items-center justify-center gap-2.5 text-xs font-semibold text-white"
               >
+                <GitHubIcon className="h-4 w-4 shrink-0" />
                 Continue with GitHub
               </a>
-            )}
-            <div className="flex items-center gap-2 py-1 text-[10px] uppercase tracking-wider text-slate-400">
-              <span className="h-px flex-1 bg-white/10" />
-              or email
-              <span className="h-px flex-1 bg-white/10" />
-            </div>
+            </GlassSurface>
+          )}
+
+          <div className="flex items-center gap-3 py-1 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
+            <span className="h-px flex-1 bg-white/[0.12]" />
+            <span>or email</span>
+            <span className="h-px flex-1 bg-white/[0.12]" />
+          </div>
+        </div>
+      )}
+
+      {/* Email Form — Nested Liquid Glass Inputs */}
+      <form onSubmit={handleSubmit} className="space-y-3">
+        {mode === 'signup' && (
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-zinc-300" htmlFor="auth-name">
+              Display name
+            </label>
+            <GlassSurface
+              width="100%"
+              height={40}
+              borderRadius={14}
+              cutout
+              tint="#18202c"
+              tintOpacity={0.2}
+              frost={6}
+              refraction={0.75}
+              depth={12}
+              shine={1.15}
+              shadow={0.15}
+              interactive={false}
+              followPointer
+              intro={false}
+              adaptive={false}
+              className="w-full"
+            >
+              <input
+                id="auth-name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                className="h-full w-full bg-transparent px-3.5 text-xs text-white placeholder:text-zinc-400 focus:outline-none"
+              />
+            </GlassSurface>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
-          {mode === 'signup' && (
+        <div className="space-y-1">
+          <label className="block text-[11px] font-medium text-zinc-300" htmlFor="auth-email">
+            Email address
+          </label>
+          <GlassSurface
+            width="100%"
+            height={40}
+            borderRadius={14}
+            cutout
+            tint="#18202c"
+            tintOpacity={0.2}
+            frost={6}
+            refraction={0.75}
+            depth={12}
+            shine={1.15}
+            shadow={0.15}
+            interactive={false}
+            followPointer
+            intro={false}
+            adaptive={false}
+            className="w-full"
+          >
             <input
-              type="text"
+              id="auth-email"
+              type="email"
               required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Display name"
-              className="w-full rounded-2xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-400/60 focus:outline-none"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="h-full w-full bg-transparent px-3.5 text-xs text-white placeholder:text-zinc-400 focus:outline-none"
             />
-          )}
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email address"
-            className="w-full rounded-2xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-400/60 focus:outline-none"
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (min 6 chars)"
-            className="w-full rounded-2xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-400/60 focus:outline-none"
-          />
+          </GlassSurface>
+        </div>
 
-          {error && (
-            <p role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-100">
-              {error}
-            </p>
-          )}
+        <div className="space-y-1">
+          <label className="block text-[11px] font-medium text-zinc-300" htmlFor="auth-password">
+            Password
+          </label>
+          <GlassSurface
+            width="100%"
+            height={40}
+            borderRadius={14}
+            cutout
+            tint="#18202c"
+            tintOpacity={0.2}
+            frost={6}
+            refraction={0.75}
+            depth={12}
+            shine={1.15}
+            shadow={0.15}
+            interactive={false}
+            followPointer
+            intro={false}
+            adaptive={false}
+            className="w-full"
+          >
+            <input
+              id="auth-password"
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              className="h-full w-full bg-transparent px-3.5 text-xs text-white placeholder:text-zinc-400 focus:outline-none"
+            />
+          </GlassSurface>
+        </div>
 
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-[#ef4444]/35 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fca5a5]"
+          >
+            {error}
+          </p>
+        )}
+
+        <GlassSurface
+          width="100%"
+          height={44}
+          borderRadius={16}
+          cutout
+          tint="#4285f4"
+          tintOpacity={0.38}
+          frost={6}
+          refraction={1}
+          depth={16}
+          dispersion={0.22}
+          shine={1.35}
+          shadow={0.35}
+          elasticity={1}
+          interactive
+          followPointer
+          intro={false}
+          adaptive={false}
+          className="w-full"
+        >
           <button
             type="submit"
             disabled={loading}
-            className="glass-btn w-full rounded-2xl py-2.5 text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+            className="flex h-full w-full items-center justify-center text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
           >
-            {loading ? 'Please wait…' : mode === 'login' ? 'Log In' : 'Create Fan Account'}
+            {loading
+              ? 'Please wait...'
+              : mode === 'login'
+                ? 'Sign In'
+                : 'Create Fan Account'}
           </button>
-        </form>
-      </div>
+        </GlassSurface>
+      </form>
     </div>
+  );
+
+  if (!isDesktop) {
+    return (
+      <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+        <SheetContent side="bottom">
+          <SheetHeader className="text-left pb-3">
+            <div className="flex items-center gap-2.5">
+              <KrikbuzzLogo size={24} />
+              <SheetTitle className="text-base font-semibold tracking-tight text-white">
+                {mode === 'login' ? 'Sign In' : 'Join Krikbuzz Live'}
+              </SheetTitle>
+            </div>
+            <SheetDescription className="text-xs text-zinc-400">
+              Predict over runs, climb the live leaderboard, and join fan chat.
+            </SheetDescription>
+          </SheetHeader>
+          {formBody}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader className="text-left pb-2">
+          <div className="flex items-center gap-2.5">
+            <KrikbuzzLogo size={26} />
+            <DialogTitle className="text-lg font-semibold tracking-tight text-white">
+              {mode === 'login' ? 'Welcome Back' : 'Join Krikbuzz Live'}
+            </DialogTitle>
+          </div>
+          <DialogDescription className="text-xs text-zinc-400">
+            Predict over runs, climb the live leaderboard, and join fan chat.
+          </DialogDescription>
+        </DialogHeader>
+        {formBody}
+      </DialogContent>
+    </Dialog>
   );
 }

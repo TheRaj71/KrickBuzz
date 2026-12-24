@@ -23,12 +23,19 @@ import {
   insertModerationLog,
   listAdmins,
   listBannedUsers,
+  listChatAppeals,
+  resolveChatAppeal,
   searchUsersForAdmin,
   setUserRole,
   softDeleteChatMessage,
   unbanUserFromChat,
   type DbMatchRow,
 } from '../db/queries.js';
+import {
+  clearUserChatRestrictions,
+  getMatchChatCooldown,
+  setMatchChatCooldown,
+} from '../chat/service.js';
 import { createInitialMatchState } from '../cricket/rosters.js';
 import {
   buildMatchSummary,
@@ -535,4 +542,116 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
     return reply.code(200).send(summary);
   });
+
+  app.post<{
+    Params: { id: string };
+    Body: { cooldownSeconds?: number };
+  }>(
+    '/api/admin/matches/:id/chat/config',
+    { preHandler: [requireAdmin] },
+    async (req, reply) => {
+      const match = await getMatchById(req.params.id);
+      if (!match) {
+        return reply.code(404).send({ error: 'Match not found' });
+      }
+      const raw = Number(req.body?.cooldownSeconds);
+      if (!Number.isFinite(raw) || raw < 0 || raw > 120) {
+        return reply.code(400).send({ error: 'cooldownSeconds must be between 0 and 120.' });
+      }
+      const cooldownSeconds = await setMatchChatCooldown(match.id, raw);
+      return reply.code(200).send({ matchId: match.id, cooldownSeconds });
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    '/api/admin/matches/:id/chat/config',
+    { preHandler: [requireAdmin] },
+    async (req, reply) => {
+      const match = await getMatchById(req.params.id);
+      if (!match) {
+        return reply.code(404).send({ error: 'Match not found' });
+      }
+      return reply.code(200).send({
+        matchId: match.id,
+        cooldownSeconds: await getMatchChatCooldown(match.id),
+      });
+    },
+  );
+
+  app.get<{
+    Querystring: { status?: string; limit?: string };
+  }>(
+    '/api/admin/appeals',
+    { preHandler: [requireAdmin] },
+    async (req, reply) => {
+      const status =
+        req.query.status === 'open' ||
+        req.query.status === 'resolved' ||
+        req.query.status === 'dismissed'
+          ? req.query.status
+          : undefined;
+      const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit ?? '50', 10) || 50));
+      const appeals = await listChatAppeals(status, limit);
+      return reply.code(200).send({ appeals });
+    },
+  );
+
+  app.post<{
+    Params: { appealId: string };
+    Body: { action?: 'unblock' | 'dismiss'; note?: string };
+  }>(
+    '/api/admin/appeals/:appealId/resolve',
+    { preHandler: [requireAdmin] },
+    async (req, reply) => {
+      const { appealId } = req.params;
+      if (!uuidSchema.safeParse(appealId).success) {
+        return reply.code(404).send({ error: 'Appeal not found' });
+      }
+      const action = req.body?.action;
+      if (action !== 'unblock' && action !== 'dismiss') {
+        return reply.code(400).send({ error: 'action must be "unblock" or "dismiss".' });
+      }
+      const note =
+        typeof req.body?.note === 'string'
+          ? req.body.note.trim().slice(0, 400) || null
+          : null;
+
+      const resolved = await resolveChatAppeal({
+        appealId,
+        status: action === 'unblock' ? 'resolved' : 'dismissed',
+        adminId: req.authUser!.sub,
+        adminNote: note,
+      });
+      if (!resolved) {
+        return reply.code(404).send({ error: 'Appeal not found' });
+      }
+
+      if (action === 'unblock') {
+        await unbanUserFromChat(resolved.user_id);
+        await clearUserChatRestrictions(resolved.match_id, resolved.user_id);
+        await insertModerationLog({
+          matchId: resolved.match_id,
+          cycle: 1,
+          userId: resolved.user_id,
+          userName: resolved.user_name,
+          userEmail: resolved.user_email,
+          action: 'unbanned',
+          source: 'admin',
+          reason: note ?? 'Appeal approved — user unblocked and strikes cleared',
+          confidence: 1.0,
+          actorId: req.authUser!.sub,
+          metadata: { appealId: resolved.id },
+        });
+        chatBannedUsersTotal.set(await countBannedUsers().catch(() => 0));
+        await wsHub.publish(resolved.match_id, {
+          type: 'user_ban_updated',
+          matchId: resolved.match_id,
+          userId: resolved.user_id,
+          isChatBanned: false,
+        });
+      }
+
+      return reply.code(200).send({ ok: true, status: resolved.status });
+    },
+  );
 }

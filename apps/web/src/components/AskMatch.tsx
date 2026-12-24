@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { api, ApiError } from '../lib/api';
-import { useVoiceAsk } from '../lib/useVoiceAsk';
+import { Mic, MicOff, Send, Volume2, VolumeX } from 'lucide-react';
+import { MatchMindIcon } from '@/components/BrandIcons';
+import { api, ApiError } from '@/lib/api';
+import { useVoiceAsk } from '@/lib/useVoiceAsk';
+import { cn } from '@/lib/utils';
 
 interface AskEntry {
   id: string;
@@ -14,7 +16,7 @@ const SUGGESTIONS = [
   'Who is the best bowler?',
   'How many sixes so far?',
   'What is the current run rate?',
-  'What is the weather tomorrow?',
+  'Summarize the fall of wickets',
 ];
 
 export function AskMatch({ matchId }: { matchId: string }) {
@@ -38,7 +40,7 @@ export function AskMatch({ matchId }: { matchId: string }) {
       ]);
       if (readAloud) speak(res.answer);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to ask right now.');
+      setError(err instanceof ApiError ? err.message : 'Unable to answer right now.');
     } finally {
       setAsking(false);
     }
@@ -52,17 +54,17 @@ export function AskMatch({ matchId }: { matchId: string }) {
   );
 
   return (
-    <section className="space-y-3">
-      <div className="glass rounded-3xl p-4">
+    <section className="space-y-4">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400/30 to-sky-400/30 border border-emerald-300/40 text-emerald-200">
-              <Sparkles className="h-4 w-4" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#4285f4]/30 bg-[#4285f4]/12 text-[#4285f4]">
+              <MatchMindIcon size={16} />
             </span>
             <div>
-              <h2 className="font-display text-sm font-bold text-white">Ask the Match</h2>
-              <p className="text-[10px] text-slate-400">
-                Grounded strictly in live stored match stats — zero hallucination
+              <h2 className="text-sm font-semibold tracking-tight text-white">Ask the Match</h2>
+              <p className="text-[11px] text-zinc-400">
+                Grounded strictly in live stored match stats
               </p>
             </div>
           </div>
@@ -71,10 +73,13 @@ export function AskMatch({ matchId }: { matchId: string }) {
             type="button"
             onClick={() => setReadAloud((v) => !v)}
             aria-label={readAloud ? 'Mute voice answers' : 'Read answers aloud'}
-            title={readAloud ? 'Voice readback ON' : 'Voice readback OFF'}
-            className={`glass-pill flex h-8 w-8 items-center justify-center rounded-full transition cursor-pointer ${
-              readAloud ? 'text-emerald-300 border-emerald-400/40' : 'text-slate-400'
-            }`}
+            title={readAloud ? 'Voice readback enabled' : 'Voice readback disabled'}
+            className={cn(
+              'flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer',
+              readAloud
+                ? 'border-[#4285f4]/40 bg-[#4285f4]/15 text-[#4285f4]'
+                : 'border-white/[0.08] bg-[#161b22] text-zinc-400 hover:text-white',
+            )}
           >
             {readAloud ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
           </button>
@@ -85,28 +90,29 @@ export function AskMatch({ matchId }: { matchId: string }) {
             e.preventDefault();
             void submitQuestion(question);
           }}
-          className="mt-3 flex items-center gap-2"
+          className="flex items-center gap-2"
         >
           <input
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={300}
-            placeholder="Ask about top scorer, wickets, RRR…"
-            className="flex-1 rounded-2xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-400/60 focus:outline-none"
+            placeholder="Ask about top scorer, wickets, run rate..."
+            className="flex-1 rounded-xl border border-white/[0.10] bg-[#161b22] px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-white/[0.25] focus:outline-none"
           />
 
           <button
             type="button"
             onClick={toggleListening}
             aria-label={listening ? 'Stop voice input' : 'Ask with voice'}
-            title={supported ? 'Voice Ask (en-IN)' : 'Voice input unsupported in this browser'}
+            title={supported ? 'Voice input' : 'Voice input unsupported in this browser'}
             disabled={!supported}
-            className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition shrink-0 cursor-pointer disabled:opacity-35 ${
+            className={cn(
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors cursor-pointer disabled:opacity-35',
               listening
-                ? 'bg-rose-500/30 border-rose-400/60 text-rose-100 animate-pulse'
-                : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/15'
-            }`}
+                ? 'border-[#ef4444]/50 bg-[#ef4444]/15 text-[#fca5a5]'
+                : 'border-white/[0.10] bg-[#161b22] text-zinc-300 hover:bg-[#1c222b] hover:text-white',
+            )}
           >
             {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           </button>
@@ -115,20 +121,20 @@ export function AskMatch({ matchId }: { matchId: string }) {
             type="submit"
             disabled={asking || question.trim().length < 2}
             aria-label="Submit question"
-            className="glass-btn flex h-10 w-10 items-center justify-center rounded-2xl transition disabled:opacity-45 cursor-pointer shrink-0"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#090b0f] hover:bg-zinc-200 transition-colors disabled:opacity-40 cursor-pointer"
           >
             <Send className="h-4 w-4" />
           </button>
         </form>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {SUGGESTIONS.map((s) => (
             <button
               key={s}
               type="button"
               disabled={asking}
               onClick={() => void submitQuestion(s)}
-              className="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] text-slate-300 transition hover:bg-white/12 hover:text-white cursor-pointer"
+              className="rounded-full border border-white/[0.08] bg-[#161b22] px-3 py-1 text-[11px] text-zinc-300 transition-colors hover:border-white/[0.18] hover:text-white cursor-pointer"
             >
               {s}
             </button>
@@ -136,28 +142,36 @@ export function AskMatch({ matchId }: { matchId: string }) {
         </div>
 
         {(error || voiceError) && (
-          <p role="alert" className="mt-2.5 text-xs text-rose-200">
+          <p role="alert" className="text-xs text-[#fca5a5]">
             {error ?? voiceError}
           </p>
         )}
       </div>
 
       {asking && (
-        <div className="glass rounded-2xl p-4 text-xs text-emerald-200 animate-pulse">
-          Checking verified match scorecard…
+        <div className="rounded-2xl border border-[#4285f4]/25 bg-[#4285f4]/[0.08] p-4 text-xs text-[#8ab4f8]">
+          Checking verified match scorecard...
         </div>
       )}
 
       {entries.length === 0 && !asking ? (
-        <div className="glass rounded-3xl p-8 text-center text-xs text-slate-400">
-          Tap a suggestion chip or use the mic to ask anything about the live match!
+        <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-10 text-center text-xs text-zinc-500">
+          Select a prompt above or use voice input to query live match statistics.
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {entries.map((entry) => (
-            <article key={entry.id} className="glass rounded-2xl p-3.5 space-y-2 animate-ball-pop">
-              <p className="text-xs font-semibold text-sky-200">{entry.question}</p>
-              <p className="text-xs text-slate-100 leading-relaxed">{entry.answer}</p>
+            <article
+              key={entry.id}
+              className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#93c5fd]">{entry.question}</p>
+                <span className="shrink-0 rounded-full border border-white/[0.08] bg-[#161b22] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Verified Stats
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-zinc-200">{entry.answer}</p>
             </article>
           ))}
         </div>

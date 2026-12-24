@@ -7,7 +7,8 @@ import {
   startSecondInningsTransaction,
   type RecordBallResult,
 } from './engine.js';
-import { getMatchById } from '../db/queries.js';
+import { getMatchById, setMatchPaused } from '../db/queries.js';
+import { getMatchInfoForMatch } from './matchCatalog.js';
 import {
   cacheBall,
   clearMatchCycleCache,
@@ -22,6 +23,8 @@ import { sendWicketPushNotifications } from '../push/webPush.js';
 
 const DEMO_LOCK_KEY = 'sim:demo:lock';
 const LOCK_TTL_MS = 6000;
+const AUTO_SIMULATED_MATCH_IDS = ['demo', 'hyd-mum-ranji'] as const;
+const SCHEDULED_MATCH_IDS = ['ind-sl-2nd-t20i', 'ind-sl-3rd-t20i', 'mlr-hbh-bbl-11'] as const;
 
 /**
  * Shared single-ball pipeline invoked by BOTH the always-live demo simulator
@@ -125,45 +128,94 @@ class DemoSimulator {
     }
   }
 
+  private async tickMatch(matchId: string): Promise<void> {
+    const pausedInRedis = await isMatchPausedFlag(matchId);
+    if (pausedInRedis) return;
+
+    const match = await getMatchById(matchId);
+    if (!match || match.is_paused) return;
+
+    if (match.status === 'live') {
+      await executeAndBroadcastBall(matchId, null);
+    } else if (match.status === 'innings_break') {
+      const breakUntil = match.state_json.inningsBreakUntil ?? 0;
+      if (Date.now() >= breakUntil) {
+        const started = await startSecondInningsTransaction(matchId);
+        if (started) {
+          await wsHub.publish(matchId, {
+            type: 'match_state',
+            matchId,
+            cycle: Number(started.cycle),
+            scorecard: buildScorecard(started, []),
+          });
+        }
+      }
+    } else if (match.status === 'completed') {
+      const completedAt = match.state_json.completedAt ?? 0;
+      if (Date.now() - completedAt >= env.DEMO_POST_MATCH_RESET_MS) {
+        await resetAndBroadcastMatch(matchId);
+      }
+    }
+  }
+
+  private async maybeStartScheduledMatch(matchId: string): Promise<boolean> {
+    const match = await getMatchById(matchId);
+    if (!match || match.status !== 'live') return false;
+    if (match.state_json.manuallyPaused) return false;
+
+    // Already started (has balls) and unpaused: tick normally
+    if (Number(match.last_seq) > 0 && !match.is_paused) {
+      await this.tickMatch(matchId);
+      return true;
+    }
+
+    const info = getMatchInfoForMatch(match);
+    const scheduledIso = match.state_json.scheduledStartAt ?? info.startsAtIso;
+    if (!scheduledIso) return false;
+
+    const startsAtMs = Date.parse(scheduledIso);
+    if (!Number.isFinite(startsAtMs) || Date.now() < startsAtMs) {
+      return false;
+    }
+
+    if (match.is_paused && Number(match.last_seq) === 0) {
+      await setMatchPaused(matchId, false);
+      const updated = await getMatchById(matchId);
+      if (updated) {
+        const sc = buildScorecard(updated, []);
+        await wsHub.publish(matchId, {
+          type: 'match_started',
+          matchId,
+          title: updated.title,
+          cycle: Number(updated.cycle),
+          scorecard: sc,
+        });
+      }
+      return true;
+    }
+
+    await this.tickMatch(matchId);
+    return true;
+  }
+
   private async tick(): Promise<void> {
     if (this.isTicking) return;
     this.isTicking = true;
 
     try {
-      // Distributed leader election (G1): only 1 instance drives the demo match at a time.
+      // Distributed leader election (G1): only 1 instance drives auto-simulated matches at a time.
       // Skipped in SINGLE_INSTANCE_ECO mode to preserve Upstash free-tier commands.
       if (!env.SINGLE_INSTANCE_ECO) {
         this.hasLock = await acquireOrRenewLock(DEMO_LOCK_KEY, env.INSTANCE_ID, LOCK_TTL_MS);
         if (!this.hasLock) return;
       }
 
-      const pausedInRedis = await isMatchPausedFlag('demo');
-      if (pausedInRedis) return;
-
-      const match = await getMatchById('demo');
-      if (!match || match.is_paused) return;
-
-      if (match.status === 'live') {
-        await executeAndBroadcastBall('demo', null);
-      } else if (match.status === 'innings_break') {
-        const breakUntil = match.state_json.inningsBreakUntil ?? 0;
-        if (Date.now() >= breakUntil) {
-          const started = await startSecondInningsTransaction('demo');
-          if (started) {
-            await wsHub.publish('demo', {
-              type: 'match_state',
-              matchId: 'demo',
-              cycle: Number(started.cycle),
-              scorecard: buildScorecard(started, []),
-            });
-          }
-        }
-      } else if (match.status === 'completed') {
-        const completedAt = match.state_json.completedAt ?? 0;
-        if (Date.now() - completedAt >= env.DEMO_POST_MATCH_RESET_MS) {
-          await resetAndBroadcastMatch('demo');
-        }
-      }
+      // Tick all live showcase matches + auto-start scheduled upcoming fixtures on time.
+      // Commentary/summaries automatically skip Gemini when zero viewers are connected.
+      await Promise.all([
+        ...AUTO_SIMULATED_MATCH_IDS.map((id) => this.tickMatch(id)),
+        ...SCHEDULED_MATCH_IDS.map((id) => this.maybeStartScheduledMatch(id)),
+      ]);
     } catch (err) {
       console.error('[simulator] tick error:', err);
     } finally {

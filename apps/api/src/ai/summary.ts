@@ -2,6 +2,7 @@ import { inningsSummarySchema, type InningsSummary } from '@krikbuzz/shared';
 import { env } from '../env.js';
 import { buildMatchFactSheet } from '../cricket/factSheet.js';
 import { updateMatchInningsSummary } from '../db/queries.js';
+import { getTotalActiveViewers } from '../redis/cache.js';
 import { wsHub } from '../ws/hub.js';
 import { generateGeminiText, isGeminiConfigured } from './gemini.js';
 
@@ -50,29 +51,33 @@ export async function generateAndBroadcastInningsSummary(
     let summary: InningsSummary | null = null;
 
     if (isGeminiConfigured()) {
-      const raw = await generateGeminiText({
-        model: env.GEMINI_MODEL_REASONING,
-        systemInstruction:
-          'You summarize a completed cricket innings strictly from the JSON provided. Return ONLY JSON matching {"headline": string, "highlights": [string, string, string]} with EXACTLY 3 grounded highlights copying numbers verbatim. Never invent stats or context not in the JSON.',
-        prompt: `Innings JSON:\n${JSON.stringify(inn)}`,
-        maxOutputTokens: 600,
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-        disableThinking: true,
-        timeoutMs: 8000,
-      });
+      const viewers = await getTotalActiveViewers(matchId);
+      const hasLocalViewers = wsHub.getLocalViewerCount(matchId) > 0;
+      if (viewers > 0 || hasLocalViewers) {
+        const raw = await generateGeminiText({
+          model: env.GEMINI_MODEL_REASONING,
+          systemInstruction:
+            'You summarize a completed cricket innings strictly from the JSON provided. Return ONLY JSON matching {"headline": string, "highlights": [string, string, string]} with EXACTLY 3 grounded highlights copying numbers verbatim. Never invent stats or context not in the JSON.',
+          prompt: `Innings JSON:\n${JSON.stringify(inn)}`,
+          maxOutputTokens: 600,
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          disableThinking: true,
+          timeoutMs: 8000,
+        });
 
-      if (raw) {
-        try {
-          const parsed = inningsSummarySchema.parse(JSON.parse(raw));
-          summary = {
-            headline: parsed.headline,
-            highlights: parsed.highlights,
-            generatedAt: new Date().toISOString(),
-            source: 'gemini',
-          };
-        } catch {
-          // Fall back if model didn't return exact 3-item tuple
+        if (raw) {
+          try {
+            const parsed = inningsSummarySchema.parse(JSON.parse(raw));
+            summary = {
+              headline: parsed.headline,
+              highlights: parsed.highlights,
+              generatedAt: new Date().toISOString(),
+              source: 'gemini',
+            };
+          } catch {
+            // Fall back if model didn't return exact 3-item tuple
+          }
         }
       }
     }

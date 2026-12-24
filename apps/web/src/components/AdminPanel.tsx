@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Activity, ShieldAlert, ShieldCheck, Sliders, Users } from 'lucide-react';
 import type { ChatMessageDTO, ScorecardDTO } from '@krikbuzz/shared';
+import { cn } from '@/lib/utils';
 import { MatchControlsTab } from './admin/MatchControlsTab';
 import { ModerationTab } from './admin/ModerationTab';
 import { AdminsUsersTab } from './admin/AdminsUsersTab';
@@ -19,7 +20,7 @@ interface AdminPanelProps {
 }
 
 const SUB_TABS: Array<{ key: AdminSubTab; label: string; icon: typeof Sliders }> = [
-  { key: 'match', label: 'Match', icon: Sliders },
+  { key: 'match', label: 'Match Deck', icon: Sliders },
   { key: 'moderation', label: 'Moderation', icon: ShieldAlert },
   { key: 'admins', label: 'Admins & Users', icon: Users },
   { key: 'observability', label: 'Observability', icon: Activity },
@@ -37,22 +38,32 @@ export function AdminPanel({
   const [subTab, setSubTab] = useState<AdminSubTab>('match');
 
   return (
-    <div className="space-y-3">
-      <div className="glass rounded-3xl p-3 space-y-2.5">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-amber-300" />
-            <h2 className="font-display text-sm font-bold text-white">Admin Command Centre</h2>
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#f59e0b]/30 bg-[#f59e0b]/12 text-[#f59e0b]">
+              <ShieldCheck className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold tracking-tight text-white">
+                Admin Command Centre
+              </h2>
+              <p className="text-[11px] text-zinc-500">
+                Match simulation, AI moderation audit, role access, and runtime telemetry
+              </p>
+            </div>
           </div>
-          <span className="glass-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
-            {matchId}
+
+          <span className="rounded-full border border-white/[0.10] bg-[#161b22] px-3 py-1 text-[11px] font-medium text-zinc-300 tabular-nums">
+            Match: <strong className="text-white">{matchId}</strong>
           </span>
         </div>
 
         <div
           role="tablist"
           aria-label="Admin dashboard sections"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl border border-white/[0.06] bg-[#161b22] p-1"
         >
           {SUB_TABS.map((t) => {
             const Icon = t.icon;
@@ -64,11 +75,12 @@ export function AdminPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubTab(t.key)}
-                className={`flex items-center justify-center gap-1.5 rounded-2xl px-2.5 py-2 text-[11px] font-semibold transition cursor-pointer border ${
+                className={cn(
+                  'flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer',
                   active
-                    ? 'bg-emerald-400/20 border-emerald-300/45 text-emerald-100'
-                    : 'bg-white/[0.05] border-white/10 text-slate-300 hover:bg-white/10'
-                }`}
+                    ? 'bg-white text-[#090b0f]'
+                    : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200',
+                )}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t.label}</span>

@@ -2,6 +2,80 @@ export type Role = 'fan' | 'admin';
 
 export type MatchStatus = 'live' | 'innings_break' | 'completed';
 
+export type MatchCategory = 'international' | 'league' | 'domestic' | 'women';
+
+export type MatchFormat = 'T20I' | 'T20' | 'ODI' | 'TEST';
+
+export type FixtureState = 'live' | 'upcoming' | 'completed' | 'innings_break';
+
+export interface SquadPlayerDTO {
+  name: string;
+  role: 'Batter' | 'Bowler' | 'All-rounder' | 'WK-Batter';
+  isCaptain?: boolean;
+  isKeeper?: boolean;
+  battingStyle?: string;
+  bowlingStyle?: string;
+}
+
+export interface TeamSquadDTO {
+  team: string;
+  code: string;
+  players: SquadPlayerDTO[];
+  supportStaff: Array<{ name: string; role: string }>;
+}
+
+export interface HeadToHeadDTO {
+  played: number;
+  teamAWins: number;
+  teamBWins: number;
+  noResult: number;
+  teamARecentForm: ('W' | 'L' | 'N')[];
+  teamBRecentForm: ('W' | 'L' | 'N')[];
+  avgFirstInnings: number;
+  highestTotal: string;
+  venueAvgScore: number;
+}
+
+export interface MatchInfoDTO {
+  matchId: string;
+  format: MatchFormat;
+  category: MatchCategory;
+  fixtureState: FixtureState;
+  series: string;
+  matchNumber: string;
+  venue: string;
+  city: string;
+  country: string;
+  dateLabel: string;
+  startTimeLocal: string;
+  startTimeGmt: string;
+  startTimeIst: string;
+  startsAtIso?: string;
+  toss?: string;
+  umpires: string[];
+  thirdUmpire?: string;
+  referee?: string;
+  pitchReport: string;
+  weather: {
+    condition: string;
+    tempC: number;
+    humidityPct: number;
+    windKph: number;
+  };
+  teamASquad: TeamSquadDTO;
+  teamBSquad: TeamSquadDTO;
+  headToHead: HeadToHeadDTO;
+  previewSummary?: string;
+  resultText?: string;
+  playerOfMatch?: string;
+  teamACode: string;
+  teamBCode: string;
+  teamADisplayScore?: string;
+  teamBDisplayScore?: string;
+  teamAOvers?: string;
+  teamBOvers?: string;
+}
+
 export type ExtraType = 'wide' | 'no_ball' | 'bye' | 'leg_bye';
 
 export type WicketKind = 'bowled' | 'caught' | 'lbw' | 'run_out' | 'stumped';
@@ -179,6 +253,7 @@ export interface MatchSummaryDTO {
   isPaused: boolean;
   viewerCount: number;
   scorecard: ScorecardDTO;
+  meta?: MatchInfoDTO;
   createdAt: string;
 }
 
@@ -212,8 +287,29 @@ export interface ChatMessageDTO {
   cycle: number;
   userId: string;
   userName: string;
+  userAvatarUrl?: string | null;
   text: string;
   createdAt: string;
+}
+
+export interface ChatConfigDTO {
+  matchId: string;
+  cooldownSeconds: number;
+}
+
+export interface ChatAppealDTO {
+  id: string;
+  matchId: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  reason: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  strikeCount: number;
+  adminNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  incidents: ModerationLogDTO[];
 }
 
 export interface BatterStatsDTO {
@@ -353,6 +449,13 @@ export type WsServerMessage =
       scorecard: ScorecardDTO;
     }
   | {
+      type: 'match_started';
+      matchId: string;
+      title: string;
+      cycle: number;
+      scorecard: ScorecardDTO;
+    }
+  | {
       type: 'viewer_count';
       matchId: string;
       viewerCount: number;
@@ -370,10 +473,34 @@ export type WsServerMessage =
       isChatBanned: boolean;
     }
   | {
+      type: 'chat_config';
+      matchId: string;
+      cooldownSeconds: number;
+    }
+  | {
       type: 'error';
       code: string;
       message: string;
     };
+
+export type NewsCategory = 'All' | 'India' | 'T20I' | 'Leagues' | 'Women' | 'Test' | 'International';
+
+export interface NewsArticleDTO {
+  id: string;
+  title: string;
+  summary: string;
+  url: string;
+  imageUrl: string | null;
+  source: string;
+  category: Exclude<NewsCategory, 'All'>;
+  publishedAt: string;
+}
+
+export interface NewsResponseDTO {
+  articles: NewsArticleDTO[];
+  source: 'live_rss' | 'cached_rss' | 'fallback';
+  updatedAt: string;
+}
 
 export type WsClientMessage = {
   type: 'chat';

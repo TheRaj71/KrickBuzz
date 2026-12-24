@@ -1,42 +1,95 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
-import { formatBallChip, type BallDTO, type MatchFactSheetDTO, type ScorecardDTO } from '@krikbuzz/shared';
-import { api } from '../lib/api';
-import { InningsHighlights } from './InningsHighlights';
+import { Fragment, useMemo } from 'react';
+import { MatchMindIcon } from '@/components/BrandIcons';
+import { formatBallChip, type BallDTO, type ScorecardDTO } from '@krikbuzz/shared';
+import {
+  AnimatedCricketBall,
+  AnimatedStumpsIcon,
+} from '@/components/cricket/AnimatedCricketIcons';
+import { InningsHighlights } from '@/components/InningsHighlights';
+import { cn } from '@/lib/utils';
+import { getBallChipTone } from '@/lib/formatters';
 
 interface LiveFeedProps {
-  matchId: string;
   balls: BallDTO[];
   scorecard: ScorecardDTO | null;
   loading: boolean;
+  isUpcoming?: boolean;
+  onJumpToScorecard?: () => void;
 }
 
-export function LiveFeed({ matchId, balls, scorecard, loading }: LiveFeedProps) {
-  const [showScorecard, setShowScorecard] = useState(false);
-  const [factSheet, setFactSheet] = useState<MatchFactSheetDTO | null>(null);
-  const [loadingCard, setLoadingCard] = useState(false);
+export function LiveFeed({
+  balls,
+  scorecard,
+  loading,
+  isUpcoming = false,
+  onJumpToScorecard,
+}: LiveFeedProps) {
+  const ordered = useMemo(() => [...balls].reverse(), [balls]);
 
-  const toggleScorecard = async () => {
-    const next = !showScorecard;
-    setShowScorecard(next);
-    if (next) {
-      setLoadingCard(true);
-      try {
-        const res = await api.getScorecard(matchId);
-        setFactSheet(res.factSheet);
-      } catch {
-        // leave empty
-      } finally {
-        setLoadingCard(false);
-      }
+  // Precompute over run totals for inline over dividers
+  const overTotals = useMemo(() => {
+    const map = new Map<string, { runs: number; wickets: number; bowler: string }>();
+    for (const b of balls) {
+      const key = `${b.innings}-${b.over}`;
+      const existing = map.get(key) ?? { runs: 0, wickets: 0, bowler: b.bowler };
+      existing.runs += b.totalRuns;
+      if (b.isWicket) existing.wickets += 1;
+      existing.bowler = b.bowler;
+      map.set(key, existing);
     }
-  };
+    return map;
+  }, [balls]);
 
-  const ordered = [...balls].reverse();
+  if (isUpcoming && ordered.length === 0) {
+    return (
+      <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-8 text-center space-y-2">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-[#161b22]">
+          <AnimatedCricketBall size={24} spinning={false} variant="leather" />
+        </div>
+        <h2 className="text-sm font-semibold text-white">Pre-match Coverage Ready</h2>
+        <p className="mx-auto max-w-sm text-xs leading-relaxed text-zinc-400">
+          Ball-by-ball commentary will stream here automatically once play begins. Check Match Info
+          and Squads for lineups, pitch report, and head-to-head trends.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
-      {/* G2 Innings Summaries */}
+      {/* Live "This Over" Strip */}
+      {scorecard && scorecard.recentOverBalls.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#11141a] px-4 py-2.5">
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none min-w-0">
+            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 tabular-nums">
+              This Over ({scorecard.currentOver})
+            </span>
+            {scorecard.recentOverBalls.map((b) => (
+              <span
+                key={b.seq}
+                className={cn(
+                  'inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border px-2 text-xs font-bold tabular-nums',
+                  getBallChipTone(b),
+                )}
+              >
+                {b.label}
+              </span>
+            ))}
+          </div>
+
+          {onJumpToScorecard && (
+            <button
+              type="button"
+              onClick={onJumpToScorecard}
+              className="shrink-0 text-[11px] font-semibold text-[#4285f4] hover:text-[#8ab4f8] transition-colors cursor-pointer"
+            >
+              Full Scorecard
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* AI Innings Summaries */}
       {scorecard?.innings2Summary && (
         <InningsHighlights innings={2} summary={scorecard.innings2Summary} />
       )}
@@ -44,169 +97,145 @@ export function LiveFeed({ matchId, balls, scorecard, loading }: LiveFeedProps) 
         <InningsHighlights innings={1} summary={scorecard.innings1Summary} />
       )}
 
-      {/* Expandable Full Scorecard */}
-      <div className="glass rounded-3xl overflow-hidden">
-        <button
-          type="button"
-          onClick={toggleScorecard}
-          className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-slate-200 hover:bg-white/5 transition cursor-pointer"
-        >
-          <span>Full Batting & Bowling Scorecard</span>
-          {showScorecard ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </button>
+      {/* Commentary Stream Header */}
+      <div className="flex items-center justify-between px-1 pt-1">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
+          Commentary
+        </h2>
+        <span className="text-[11px] text-zinc-500 tabular-nums">
+          {balls.length} deliveries loaded
+        </span>
+      </div>
 
-        {showScorecard && (
-          <div className="border-t border-white/10 p-4 space-y-4 text-xs">
-            {loadingCard && !factSheet ? (
-              <p className="text-slate-400">Loading scorecard…</p>
-            ) : !factSheet || factSheet.innings.length === 0 ? (
-              <p className="text-slate-400">Scorecard appears once the first delivery is bowled.</p>
-            ) : (
-              factSheet.innings.map((inn) => (
-                <div key={inn.innings} className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-display font-bold text-white">
-                      {inn.battingTeam} <span className="text-slate-400 font-normal">({inn.overs} ov)</span>
-                    </h4>
-                    <span className="font-bold text-emerald-300 tabular-nums">
-                      {inn.runs}/{inn.wickets}
+      {loading && ordered.length === 0 ? (
+        <div className="space-y-2">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="h-20 rounded-2xl border border-white/[0.06] bg-[#11141a] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : ordered.length === 0 ? (
+        <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-10 text-center space-y-2">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-white/[0.08] bg-[#161b22]">
+            <AnimatedCricketBall size={22} spinning variant="leather" />
+          </div>
+          <p className="text-sm font-medium text-zinc-200">Waiting for the first ball</p>
+          <p className="text-xs text-zinc-500">
+            Deliveries stream live with real-time AI commentary as soon as the bowler runs in.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] divide-y divide-white/[0.06] overflow-hidden">
+          {ordered.map((ball, index) => {
+            const prev = ordered[index - 1];
+            const showOverDivider =
+              index > 0 && prev && (prev.over !== ball.over || prev.innings !== ball.innings);
+            const overKey = `${ball.innings}-${ball.over}`;
+            const overInfo = overTotals.get(overKey);
+            const chip = formatBallChip(ball);
+            const isKeyBall = ball.isWicket || ball.runsBatter === 6 || ball.runsBatter === 4;
+
+            return (
+              <Fragment key={`${ball.cycle}-${ball.seq}`}>
+                {showOverDivider && overInfo && (
+                  <div className="flex items-center justify-between gap-3 bg-[#161b22] px-4 py-2 text-[11px]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="rounded-md border border-white/[0.10] bg-[#1c222b] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-200 tabular-nums">
+                        End of Ov {ball.over}
+                      </span>
+                      <span className="truncate text-zinc-400">
+                        Inn {ball.innings} · {overInfo.bowler}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-semibold text-zinc-200 tabular-nums">
+                      {overInfo.runs} run{overInfo.runs === 1 ? '' : 's'}
+                      {overInfo.wickets > 0 ? ` · ${overInfo.wickets} wkt` : ''}
+                    </span>
+                  </div>
+                )}
+
+                <article
+                  className={cn(
+                    'flex items-start gap-3.5 px-4 py-3.5 transition-colors hover:bg-white/[0.02]',
+                    ball.isWicket && 'bg-[#ef4444]/[0.05]',
+                    ball.runsBatter === 6 && 'bg-[#f59e0b]/[0.04]',
+                  )}
+                >
+                  {/* Over & Ball Badge */}
+                  <div className="flex w-11 shrink-0 flex-col items-center gap-1 pt-0.5">
+                    <span
+                      className={cn(
+                        'flex h-8 min-w-8 items-center justify-center rounded-xl border px-2 text-xs font-bold tabular-nums',
+                        getBallChipTone({
+                          isWicket: ball.isWicket,
+                          isSix: ball.runsBatter === 6,
+                          isBoundary: ball.runsBatter === 4,
+                          isExtra: Boolean(ball.extraType),
+                        }),
+                      )}
+                    >
+                      {chip}
+                    </span>
+                    <span className="text-[10px] font-medium text-zinc-500 tabular-nums">
+                      {ball.overLabel}
                     </span>
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left tabular-nums">
-                      <thead className="text-[10px] uppercase text-slate-400 border-b border-white/10">
-                        <tr>
-                          <th className="py-1.5 pr-2">Batter</th>
-                          <th className="py-1.5 px-1 text-right">R</th>
-                          <th className="py-1.5 px-1 text-right">B</th>
-                          <th className="py-1.5 px-1 text-right">4s</th>
-                          <th className="py-1.5 px-1 text-right">6s</th>
-                          <th className="py-1.5 pl-1 text-right">SR</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {inn.batters.map((b) => (
-                          <tr key={b.name}>
-                            <td className="py-1.5 pr-2">
-                              <div className="text-slate-100 font-medium">{b.name}</div>
-                              <div className="text-[10px] text-slate-400">{b.dismissal}</div>
-                            </td>
-                            <td className="py-1.5 px-1 text-right font-semibold text-white">{b.runs}</td>
-                            <td className="py-1.5 px-1 text-right text-slate-300">{b.balls}</td>
-                            <td className="py-1.5 px-1 text-right text-slate-300">{b.fours}</td>
-                            <td className="py-1.5 px-1 text-right text-slate-300">{b.sixes}</td>
-                            <td className="py-1.5 pl-1 text-right text-slate-300">{b.strikeRate.toFixed(0)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  {/* Commentary Body */}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-semibold text-zinc-100">
+                        {ball.bowler}
+                        <span className="mx-1.5 font-normal text-zinc-500">to</span>
+                        {ball.striker}
+                      </p>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isKeyBall && (
+                          <span className="flex items-center">
+                            {ball.isWicket ? (
+                              <AnimatedStumpsIcon size={16} shatter />
+                            ) : (
+                              <AnimatedCricketBall
+                                size={14}
+                                spinning
+                                variant={ball.runsBatter === 6 ? 'six' : 'boundary'}
+                              />
+                            )}
+                          </span>
+                        )}
+                        <span className="text-[10px] text-zinc-600 tabular-nums">
+                          #{ball.seq}
+                        </span>
+                      </div>
+                    </div>
+
+                    {ball.commentary ? (
+                      <p className="flex items-start gap-1.5 text-xs leading-relaxed text-zinc-300">
+                        <MatchMindIcon size={12} className="mt-0.5 text-[#4285f4]" />
+                        <span>{ball.commentary}</span>
+                      </p>
+                    ) : (
+                      <p className="text-[11px] italic text-zinc-500">
+                        Generating live commentary...
+                      </p>
+                    )}
+
+                    {ball.isWicket && ball.dismissedBatter && (
+                      <p className="text-[11px] font-medium text-[#fca5a5]">
+                        Wicket: {ball.dismissedBatter}
+                        {ball.wicketKind ? ` (${ball.wicketKind.replace('_', ' ')})` : ''}
+                      </p>
+                    )}
                   </div>
-
-                  <div className="overflow-x-auto pt-1">
-                    <table className="w-full text-left tabular-nums">
-                      <thead className="text-[10px] uppercase text-slate-400 border-b border-white/10">
-                        <tr>
-                          <th className="py-1.5 pr-2">Bowler</th>
-                          <th className="py-1.5 px-1 text-right">O</th>
-                          <th className="py-1.5 px-1 text-right">R</th>
-                          <th className="py-1.5 px-1 text-right">W</th>
-                          <th className="py-1.5 pl-1 text-right">Econ</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {inn.bowlers.map((bw) => (
-                          <tr key={bw.name}>
-                            <td className="py-1.5 pr-2 text-slate-100 font-medium">{bw.name}</td>
-                            <td className="py-1.5 px-1 text-right text-slate-300">{bw.overs}</td>
-                            <td className="py-1.5 px-1 text-right text-slate-300">{bw.runs}</td>
-                            <td className="py-1.5 px-1 text-right font-semibold text-emerald-300">{bw.wickets}</td>
-                            <td className="py-1.5 pl-1 text-right text-slate-300">{bw.economy.toFixed(2)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Ball-by-Ball Feed */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="font-display text-sm font-bold text-white">Live Ball-by-Ball</h2>
-          <span className="text-[11px] text-slate-400 tabular-nums">{balls.length} deliveries</span>
-        </div>
-
-        {loading && ordered.length === 0 ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="glass h-16 rounded-2xl animate-pulse" />
-            ))}
-          </div>
-        ) : ordered.length === 0 ? (
-          <div className="glass rounded-3xl p-8 text-center">
-            <p className="text-sm font-medium text-slate-200">Waiting for the first ball…</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Deliveries stream live every few seconds with instant AI commentary.
-            </p>
-          </div>
-        ) : (
-          ordered.map((ball) => {
-            const chip = formatBallChip(ball);
-            const badgeStyle = ball.isWicket
-              ? 'bg-rose-500/30 border-rose-400/55 text-rose-100'
-              : ball.runsBatter === 6
-                ? 'bg-amber-400/30 border-amber-300/60 text-amber-100'
-                : ball.runsBatter === 4
-                  ? 'bg-emerald-500/30 border-emerald-400/55 text-emerald-100'
-                  : ball.extraType
-                    ? 'bg-sky-500/25 border-sky-400/45 text-sky-100'
-                    : 'bg-white/10 border-white/15 text-slate-200';
-
-            return (
-              <article
-                key={`${ball.cycle}-${ball.seq}`}
-                className="glass rounded-2xl p-3 flex items-start gap-3 animate-ball-pop"
-              >
-                <div className="flex flex-col items-center gap-1 shrink-0 w-12">
-                  <span
-                    className={`flex h-9 min-w-9 items-center justify-center rounded-2xl border px-2 font-display text-sm font-bold tabular-nums ${badgeStyle}`}
-                  >
-                    {chip}
-                  </span>
-                  <span className="text-[10px] font-medium text-slate-400 tabular-nums">
-                    {ball.overLabel}
-                  </span>
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-white truncate">
-                      {ball.bowler} <span className="text-slate-400 font-normal">to</span> {ball.striker}
-                    </p>
-                    <span className="text-[10px] text-slate-500 tabular-nums shrink-0">#{ball.seq}</span>
-                  </div>
-
-                  {ball.commentary ? (
-                    <p className="mt-1 text-xs text-slate-200 leading-relaxed flex items-start gap-1.5">
-                      <Sparkles className="h-3 w-3 text-emerald-300 shrink-0 mt-0.5" />
-                      <span>{ball.commentary}</span>
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-[11px] italic text-slate-400">
-                      Generating commentary…
-                    </p>
-                  )}
-                </div>
-              </article>
+                </article>
+              </Fragment>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }

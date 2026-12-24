@@ -64,7 +64,7 @@ export async function moderateWithJev(text: string): Promise<JevModerationResult
           should_block: {
             type: 'noul',
             instructions:
-              "Should this live cricket fan chat message be blocked? Block profanity, slurs, personal abuse, hate speech, harassment, violent threats, explicit sexual content, or scam/spam links. Allow friendly cricket banter such as 'what a choke', 'smash the bowler', or 'worst over ever'.",
+              "Should this live cricket fan chat message be blocked? Block profanity, slurs, personal abuse, hate speech, harassment, violent threats, explicit sexual content, scam/spam links, AND obfuscated/misspelled romanized Hindi/Hinglish profanity (including vowel-dropped or merged slang like 'behnkigend', 'chitiyapa', 'lnd', 'bhsdk', 'mdrchd', 'bc', 'mc'). Allow friendly cricket banter such as 'what a choke', 'smash the bowler', or 'worst over ever'.",
           },
           category: {
             type: 'choice',

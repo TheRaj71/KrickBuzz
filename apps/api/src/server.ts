@@ -23,6 +23,7 @@ import { askRoutes } from './routes/ask.js';
 import { pushRoutes } from './routes/push.js';
 import { adminRoutes } from './routes/admin.js';
 import { metricsRoutes } from './routes/metrics.js';
+import { newsRoutes } from './routes/news.js';
 
 const requestStartTimes = new WeakMap<FastifyRequest, bigint>();
 
@@ -82,6 +83,7 @@ export async function buildServer() {
   await app.register(pushRoutes);
   await app.register(adminRoutes);
   await app.register(metricsRoutes);
+  await app.register(newsRoutes);
 
   // Attach native `ws` server directly to Fastify's raw Node HTTP upgrade event
   app.server.on('upgrade', (req, socket, head) => {

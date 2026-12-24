@@ -1,9 +1,15 @@
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -19,8 +25,8 @@ export default defineConfig({
         name: 'Krikbuzz Live',
         short_name: 'Krikbuzz',
         description: 'Real-time AI cricket match centre with live scores, predictions, chat, and Ask the Match.',
-        theme_color: '#060c14',
-        background_color: '#060c14',
+        theme_color: '#0b0f14',
+        background_color: '#0b0f14',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -34,7 +40,8 @@ export default defineConfig({
         ],
       },
       devOptions: {
-        enabled: false,
+        enabled: true,
+        type: 'module',
       },
     }),
   ],
