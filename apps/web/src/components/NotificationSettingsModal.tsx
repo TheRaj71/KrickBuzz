@@ -87,6 +87,14 @@ const PREF_ROWS: Array<{
   },
 ];
 
+const IN_APP_POPUP_ROW = {
+  key: 'eventPopups' as const,
+  label: 'On-screen Event Popups',
+  description: 'Live banners for fours, sixes & wickets (swipe to dismiss on mobile)',
+  icon: Zap,
+  accent: 'text-[#8ab4f8]',
+};
+
 function ToggleSwitch({
   checked,
   disabled,
@@ -220,6 +228,26 @@ function SettingsBody({
               )}
             </button>
           </GlassSurface>
+          <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white/[0.02]">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.14] bg-white/[0.08]">
+                <IN_APP_POPUP_ROW.icon className={cn('h-4 w-4', IN_APP_POPUP_ROW.accent)} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-zinc-100">
+                  {IN_APP_POPUP_ROW.label}
+                </p>
+                <p className="text-[11px] text-zinc-400 leading-snug">
+                  {IN_APP_POPUP_ROW.description}
+                </p>
+              </div>
+            </div>
+            <ToggleSwitch
+              checked={prefs.eventPopups}
+              label={IN_APP_POPUP_ROW.label}
+              onToggle={() => onChangePref('eventPopups', !prefs.eventPopups)}
+            />
+          </div>
         </div>
       </GlassSurface>
 
@@ -270,6 +298,26 @@ function SettingsBody({
               </div>
             );
           })}
+          <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white/[0.02]">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.14] bg-white/[0.08]">
+                <IN_APP_POPUP_ROW.icon className={cn('h-4 w-4', IN_APP_POPUP_ROW.accent)} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-zinc-100">
+                  {IN_APP_POPUP_ROW.label}
+                </p>
+                <p className="text-[11px] text-zinc-400 leading-snug">
+                  {IN_APP_POPUP_ROW.description}
+                </p>
+              </div>
+            </div>
+            <ToggleSwitch
+              checked={prefs.eventPopups}
+              label={IN_APP_POPUP_ROW.label}
+              onToggle={() => onChangePref('eventPopups', !prefs.eventPopups)}
+            />
+          </div>
         </div>
       </GlassSurface>
 

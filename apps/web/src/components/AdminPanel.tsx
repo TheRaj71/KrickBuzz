@@ -26,7 +26,7 @@ import type {
 } from '@krikbuzz/shared';
 import { api, ApiError } from '@/lib/api';
 import { formatViewerCount, getMatchTeamDisplay } from '@/lib/formatters';
-import { KrikbuzzLogo } from '@/components/BrandIcons';
+import { KrikbuzzLogo, MatchMindIcon } from '@/components/BrandIcons';
 import GlassSurface from '@/components/GlassSurface';
 import { UserAvatar } from '@/components/UserAvatar';
 import { Button } from '@/components/ui/button';
@@ -55,9 +55,10 @@ import { cn } from '@/lib/utils';
 import { MatchControlsTab } from './admin/MatchControlsTab';
 import { ModerationTab } from './admin/ModerationTab';
 import { AdminsUsersTab } from './admin/AdminsUsersTab';
+import { AdminCopilotTab } from './admin/AdminCopilotTab';
 import { ObservabilityTab } from './admin/ObservabilityTab';
 
-type AdminSection = 'overview' | 'match' | 'moderation' | 'users' | 'system';
+type AdminSection = 'overview' | 'match' | 'moderation' | 'users' | 'copilot' | 'system';
 
 const SIDEBAR_STORAGE_KEY = 'krikbuzz_admin_sidebar_collapsed';
 
@@ -106,6 +107,12 @@ const NAV_ITEMS: Array<{
     label: 'Users & Admins',
     description: 'Banned users, role access, and account search',
     icon: Users,
+  },
+  {
+    key: 'copilot',
+    label: 'AI Copilot',
+    description: 'Live ops reports and grounded match Q&A',
+    icon: MatchMindIcon as unknown as typeof LayoutDashboard,
   },
   {
     key: 'system',
@@ -383,8 +390,9 @@ export function AdminPanel({
 
       {/* Navigation Links */}
       <nav
+        data-lenis-prevent
         aria-label="Admin console navigation"
-        className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin px-2.5 py-4 space-y-1"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -477,7 +485,7 @@ export function AdminPanel({
           )}
           title={isCompact ? `${user.name} (${user.email})` : undefined}
         >
-          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} role={user.role} size="sm" />
           {!isCompact && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-white">{user.name}</p>
@@ -855,6 +863,10 @@ export function AdminPanel({
                 loadingBanned={loadingModState}
                 onRefreshModerationState={refreshModerationState}
               />
+            )}
+
+            {section === 'copilot' && (
+              <AdminCopilotTab token={token} matchId={matchId} matches={matches} />
             )}
 
             {section === 'system' && <ObservabilityTab token={token} />}

@@ -170,6 +170,17 @@ export interface AdminMetricsSummaryDTO {
   };
 }
 
+export interface AdminAiReportDTO {
+  mode: 'report' | 'qa';
+  headline: string;
+  answer: string;
+  bullets: string[];
+  riskFlags: string[];
+  source: 'gemini' | 'snapshot';
+  generatedAt: string;
+  matchId: string | null;
+}
+
 export interface AuthResponse {
   token: string;
   user: UserDTO;

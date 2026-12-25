@@ -800,9 +800,9 @@ export default function App() {
       {/* Desktop Floating Liquid Glass Command Dock */}
       <DesktopGlassDock activeTab={tab} onSelectTab={setTab} />
 
-      {/* Live Broadcast Match Event Overlay */}
+      {/* Live Broadcast Match Event Overlay (toggleable in Notification Settings; swipe to dismiss) */}
       <MatchEventOverlay
-        event={activeEvent}
+        event={notifPrefs.eventPopups ? activeEvent : null}
         onComplete={() => setActiveEvent(null)}
       />
 

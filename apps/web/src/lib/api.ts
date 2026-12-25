@@ -1,4 +1,5 @@
 import type {
+  AdminAiReportDTO,
   AdminMetricsSummaryDTO,
   AdminUserDTO,
   AuthResponse,
@@ -380,6 +381,19 @@ export const api = {
 
   getAdminMetricsSummary: (token: string) =>
     request<AdminMetricsSummaryDTO>('/api/admin/metrics/summary', { token }),
+
+  getAdminMetricsRaw: (token: string) =>
+    request<{ contentType: string; text: string; generatedAt: string }>(
+      '/api/admin/metrics/raw',
+      { token },
+    ),
+
+  runAdminAiReport: (token: string, payload: { matchId?: string; question?: string }) =>
+    request<AdminAiReportDTO>('/api/admin/ai/report', {
+      method: 'POST',
+      token,
+      body: JSON.stringify(payload),
+    }),
 
   getVapidKey: () => request<{ enabled: boolean; publicKey: string | null }>('/api/push/vapid-public-key'),
 

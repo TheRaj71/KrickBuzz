@@ -11,6 +11,7 @@ export interface NotificationPreferences {
   boundaries: boolean;
   milestones: boolean;
   otherAlerts: boolean;
+  eventPopups: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
@@ -19,6 +20,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   boundaries: false,
   milestones: true,
   otherAlerts: false,
+  eventPopups: true,
 };
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -101,6 +103,7 @@ export function loadNotificationPrefs(): NotificationPreferences {
       boundaries: typeof parsed.boundaries === 'boolean' ? parsed.boundaries : DEFAULT_NOTIFICATION_PREFS.boundaries,
       milestones: typeof parsed.milestones === 'boolean' ? parsed.milestones : DEFAULT_NOTIFICATION_PREFS.milestones,
       otherAlerts: typeof parsed.otherAlerts === 'boolean' ? parsed.otherAlerts : DEFAULT_NOTIFICATION_PREFS.otherAlerts,
+      eventPopups: typeof parsed.eventPopups === 'boolean' ? parsed.eventPopups : DEFAULT_NOTIFICATION_PREFS.eventPopups,
     };
   } catch {
     return DEFAULT_NOTIFICATION_PREFS;

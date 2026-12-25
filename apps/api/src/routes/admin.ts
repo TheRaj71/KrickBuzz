@@ -6,8 +6,11 @@ import {
   deleteChatSchema,
   promoteAdminSchema,
   simulateSchema,
+  type AdminAiReportDTO,
   type AdminMetricsSummaryDTO,
 } from '@krikbuzz/shared';
+import { generateGeminiText } from '../ai/gemini.js';
+import { buildMatchFactSheet } from '../cricket/factSheet.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth/jwt.js';
 import { pool } from '../db/pool.js';
@@ -747,6 +750,250 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       }
 
       return reply.code(200).send({ ok: true, status: resolved.status, resolvedAppealsCount: 1 });
+    },
+  );
+
+  // 11. Authenticated raw Prometheus metrics dump (so admins never hit 401 in browser)
+  app.get('/api/admin/metrics/raw', { preHandler: [requireAdmin] }, async (_req, reply) => {
+    const text = await metricsRegistry.metrics();
+    return reply.code(200).send({
+      contentType: metricsRegistry.contentType,
+      text,
+      generatedAt: new Date().toISOString(),
+    });
+  });
+
+  // 12. Admin AI Ops Copilot — generates executive report or answers grounded live questions
+  app.post<{ Body: { matchId?: string; question?: string } }>(
+    '/api/admin/ai/report',
+    { preHandler: [requireAdmin] },
+    async (req, reply) => {
+      const requestedMatchId =
+        typeof req.body?.matchId === 'string' && req.body.matchId.trim().length > 0
+          ? req.body.matchId.trim()
+          : 'demo';
+      const question =
+        typeof req.body?.question === 'string' && req.body.question.trim().length > 0
+          ? req.body.question.trim().slice(0, 500)
+          : null;
+      const mode: 'report' | 'qa' = question ? 'qa' : 'report';
+
+      const [matches, stats, openAppeals, rawMetrics] = await Promise.all([
+        getAllMatches(),
+        getAdminModerationAndChatStats(),
+        listChatAppeals('open', 25).catch(() => []),
+        metricsRegistry.getMetricsAsJSON().catch(() => []),
+      ]);
+
+      const viewerEntries = await Promise.all(
+        matches.map(async (m) => ({
+          id: m.id,
+          title: m.title,
+          status: m.status,
+          isPaused: m.is_paused,
+          oversLimit: m.overs_limit,
+          teamA: m.team_a,
+          teamB: m.team_b,
+          viewers: await getMatchViewerCount(m.id),
+        })),
+      );
+
+      const totalViewers = viewerEntries.reduce((sum, m) => sum + m.viewers, 0);
+      const topMatch = [...viewerEntries].sort((a, b) => b.viewers - a.viewers)[0] ?? null;
+
+      const activeMatch =
+        matches.find((m) => m.id === requestedMatchId) ?? matches[0] ?? null;
+      let matchSnapshot: {
+        matchId: string;
+        title: string;
+        status: string;
+        currentInnings: number;
+        totalBalls: number;
+        target: number | null;
+        runsNeeded: number | null;
+        ballsRemaining: number | null;
+        requiredRunRate: number | null;
+        winnerText: string | null;
+        totalSixes: number;
+        totalFours: number;
+        overallTopScorer: unknown;
+        overallBestBowler: unknown;
+        inningsSummary: Array<{
+          innings: number;
+          battingTeam: string;
+          runs: number;
+          wickets: number;
+          overs: string;
+          runRate: number;
+        }>;
+      } | null = null;
+      if (activeMatch) {
+        const fs = await buildMatchFactSheet(activeMatch.id).catch(() => null);
+        if (fs) {
+          matchSnapshot = {
+            matchId: fs.matchId,
+            title: fs.title,
+            status: fs.status,
+            currentInnings: fs.currentInnings,
+            totalBalls: fs.lastSeq,
+            target: fs.target,
+            runsNeeded: fs.runsNeeded,
+            ballsRemaining: fs.ballsRemaining,
+            requiredRunRate: fs.requiredRunRate,
+            winnerText: fs.winnerText,
+            totalSixes: fs.totalSixes,
+            totalFours: fs.totalFours,
+            overallTopScorer: fs.overallTopScorer,
+            overallBestBowler: fs.overallBestBowler,
+            inningsSummary: fs.innings.map((inn) => ({
+              innings: inn.innings,
+              battingTeam: inn.battingTeam,
+              runs: inn.runs,
+              wickets: inn.wickets,
+              overs: inn.overs,
+              runRate: inn.runRate,
+            })),
+          };
+        }
+      }
+
+      const sumMetric = (name: string): number => {
+        const m = rawMetrics.find((entry) => entry.name === name);
+        if (!m || !Array.isArray(m.values)) return 0;
+        return m.values.reduce(
+          (acc, v) => acc + (typeof v.value === 'number' && Number.isFinite(v.value) ? v.value : 0),
+          0,
+        );
+      };
+
+      const mem = process.memoryUsage();
+      const rssMb = Math.round((mem.rss / (1024 * 1024)) * 10) / 10;
+      const heapMb = Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10;
+      const uptimeSec = Math.floor(process.uptime());
+
+      const contextPayload = {
+        platform: {
+          instanceId: env.INSTANCE_ID,
+          mode: env.SINGLE_INSTANCE_ECO ? 'single_instance_eco' : 'redis_cluster',
+          uptimeSeconds: uptimeSec,
+          memoryRssMb: rssMb,
+          heapUsedMb: heapMb,
+          totalViewers,
+          httpRequestsTotal: Math.round(sumMetric('krikbuzz_http_requests_total')),
+          wsMessagesSentTotal: Math.round(sumMetric('krikbuzz_ws_messages_sent_total')),
+          ballsBowledTotal: Math.round(sumMetric('krikbuzz_balls_bowled_total')),
+          jevFallbackTotal: Math.round(sumMetric('krikbuzz_jev_fallback_total')),
+        },
+        matches: viewerEntries,
+        safety: {
+          chatLastHourTotal: stats.totalMessagesLastHour,
+          chatLastHourBlocked: stats.blockedLastHour,
+          bannedUsersCount: stats.bannedUsersCount,
+          openAppealsCount: openAppeals.length,
+          moderationCounts: stats.moderationCounts,
+          sampleOpenAppeals: openAppeals.slice(0, 5).map((a) => ({
+            matchId: a.matchId,
+            userName: a.userName,
+            reason: a.reason,
+            strikeCount: a.strikeCount,
+          })),
+        },
+        activeMatch: matchSnapshot,
+      };
+
+      const systemInstruction = [
+        'You are the Krikbuzz Live Admin Operations Copilot.',
+        'Answer strictly using the provided LIVE_CONTEXT JSON. Never invent numbers, player names, or metrics.',
+        'Respond ONLY with a valid JSON object matching:',
+        '{"headline": string (max 10 words), "answer": string (2-4 crisp sentences), "bullets": string[] (max 4 short verified facts), "riskFlags": string[] (0-3 concise warnings like "3 open appeals pending", or empty array if healthy)}',
+      ].join(' ');
+
+      const userPrompt = question
+        ? `ADMIN QUESTION: ${question}\n\nLIVE_CONTEXT:\n${JSON.stringify(contextPayload)}`
+        : `Generate a concise executive live operations & match status report.\n\nLIVE_CONTEXT:\n${JSON.stringify(contextPayload)}`;
+
+      const aiRaw = await generateGeminiText({
+        model: env.GEMINI_MODEL_REASONING,
+        systemInstruction,
+        prompt: userPrompt,
+        responseMimeType: 'application/json',
+        maxOutputTokens: 512,
+        temperature: 0.2,
+        timeoutMs: 8000,
+      });
+
+      if (aiRaw) {
+        try {
+          const parsed = JSON.parse(aiRaw) as {
+            headline?: string;
+            answer?: string;
+            bullets?: unknown[];
+            riskFlags?: unknown[];
+          };
+          if (parsed.answer && typeof parsed.answer === 'string') {
+            const report: AdminAiReportDTO = {
+              mode,
+              headline:
+                typeof parsed.headline === 'string' && parsed.headline.trim()
+                  ? parsed.headline.trim()
+                  : mode === 'qa'
+                    ? 'Live Admin Answer'
+                    : 'Live Operations Report',
+              answer: parsed.answer.trim(),
+              bullets: Array.isArray(parsed.bullets)
+                ? parsed.bullets.map((b) => String(b)).slice(0, 4)
+                : [],
+              riskFlags: Array.isArray(parsed.riskFlags)
+                ? parsed.riskFlags.map((r) => String(r)).slice(0, 3)
+                : [],
+              source: 'gemini',
+              generatedAt: new Date().toISOString(),
+              matchId: activeMatch?.id ?? null,
+            };
+            return reply.code(200).send(report);
+          }
+        } catch {
+          // Fall through to deterministic snapshot
+        }
+      }
+
+      // Deterministic grounded fallback when Gemini is unavailable/rate-limited
+      const riskFlags: string[] = [];
+      if (openAppeals.length > 0) {
+        riskFlags.push(`${openAppeals.length} open appeal${openAppeals.length === 1 ? '' : 's'} awaiting review`);
+      }
+      if (stats.bannedUsersCount > 0) {
+        riskFlags.push(`${stats.bannedUsersCount} user${stats.bannedUsersCount === 1 ? '' : 's'} currently chat-banned`);
+      }
+      if (rssMb > 380) {
+        riskFlags.push(`Elevated memory usage (${rssMb} MB RSS)`);
+      }
+
+      const liveCount = viewerEntries.filter((m) => m.status === 'live' && !m.isPaused).length;
+      const latestInn = matchSnapshot?.inningsSummary.at(-1);
+      const fallback: AdminAiReportDTO = {
+        mode,
+        headline: mode === 'qa' ? 'Live Telemetry Snapshot' : 'Cluster & Match Operations Snapshot',
+        answer:
+          `Instance ${env.INSTANCE_ID} is healthy with ${totalViewers} active viewer${totalViewers === 1 ? '' : 's'} across ${liveCount} running match room${liveCount === 1 ? '' : 's'}. ` +
+          `In the last hour, ${stats.totalMessagesLastHour} chat message${stats.totalMessagesLastHour === 1 ? '' : 's'} were processed (${stats.blockedLastHour} blocked), with ${openAppeals.length} open appeal${openAppeals.length === 1 ? '' : 's'}.` +
+          (matchSnapshot && latestInn
+            ? ` Active match ${matchSnapshot.matchId} stands at ${latestInn.runs}/${latestInn.wickets} (${latestInn.overs}).`
+            : ''),
+        bullets: [
+          topMatch
+            ? `Top room: ${topMatch.id} (${topMatch.viewers} watching)`
+            : 'No active rooms reported',
+          `Runtime: ${rssMb} MB RSS, ${heapMb} MB heap, up ${Math.floor(uptimeSec / 60)}m ${uptimeSec % 60}s`,
+          `Counters: ${Math.round(sumMetric('krikbuzz_http_requests_total'))} HTTP, ${Math.round(sumMetric('krikbuzz_balls_bowled_total'))} balls bowled`,
+          `Moderation totals: Local ${stats.moderationCounts.prefilter}, J-Ai ${stats.moderationCounts.jev}, G-Ai ${stats.moderationCounts.gemini_fallback}, Admin ${stats.moderationCounts.admin}`,
+        ],
+        riskFlags,
+        source: 'snapshot',
+        generatedAt: new Date().toISOString(),
+        matchId: activeMatch?.id ?? null,
+      };
+      return reply.code(200).send(fallback);
     },
   );
 }

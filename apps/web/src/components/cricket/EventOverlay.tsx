@@ -5,6 +5,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
+import { X } from 'lucide-react';
 import {
   AnimatePresence,
   motion,
@@ -297,8 +298,22 @@ export function MatchEventOverlay({
               initial="hidden"
               animate="visible"
               exit="exit"
+              drag
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+              dragElastic={{ left: 0.45, right: 0.45, top: 0.4, bottom: 0.08 }}
+              onDragEnd={(_e, info) => {
+                if (
+                  Math.abs(info.offset.x) > 65 ||
+                  Math.abs(info.velocity.x) > 420 ||
+                  info.offset.y < -35 ||
+                  info.velocity.y < -320
+                ) {
+                  onCompleteRef.current?.();
+                }
+              }}
               className={cn(
-                'relative flex w-full max-w-[390px] items-center gap-3 overflow-hidden rounded-2xl bg-[#0e1218] py-2.5 pl-4 pr-3.5 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.8)] md:w-auto md:min-w-[320px]',
+                'pointer-events-auto relative flex w-full max-w-[390px] touch-pan-x items-center gap-3 overflow-hidden rounded-2xl bg-[#0e1218] py-2.5 pl-4 pr-2.5 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.8)] md:w-auto md:min-w-[320px] cursor-grab active:cursor-grabbing',
                 isEditorial && 'py-2',
               )}
               style={{
@@ -341,6 +356,15 @@ export function MatchEventOverlay({
                   </p>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => onCompleteRef.current?.()}
+                aria-label="Dismiss alert"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200 transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
 
               {/* Depleting solid duration hairline */}
               <motion.span

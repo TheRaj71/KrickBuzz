@@ -131,7 +131,10 @@ export function DesktopSidebar({
       </div>
 
       {/* Scrollable Match & App Navigation */}
-      <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      <div
+        data-lenis-prevent
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin px-2.5 pt-3 pb-6 space-y-4"
+      >
         <nav aria-label="Match views" className="space-y-1">
           {!collapsed && (
             <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -275,7 +278,7 @@ export function DesktopSidebar({
       </div>
 
       {/* User Footer */}
-      <div className="border-t border-white/[0.08] p-2.5">
+      <div className="shrink-0 border-t border-white/[0.08] p-2.5">
         {user ? (
           <button
             type="button"
@@ -287,7 +290,7 @@ export function DesktopSidebar({
               collapsed ? 'justify-center p-1.5' : 'gap-2.5 p-2 text-left',
             )}
           >
-            <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
+            <UserAvatar name={user.name} avatarUrl={user.avatarUrl} role={user.role} size="sm" />
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-zinc-100">{user.name}</p>
