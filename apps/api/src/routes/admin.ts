@@ -44,7 +44,7 @@ import {
   startSecondInningsTransaction,
 } from '../cricket/engine.js';
 import { executeAndBroadcastBall, resetAndBroadcastMatch } from '../cricket/simulator.js';
-import { chatBannedUsersTotal, moderationDecisionsTotal } from '../metrics/prometheus.js';
+import { chatBannedUsersTotal, metricsRegistry, moderationDecisionsTotal } from '../metrics/prometheus.js';
 import { getMatchViewerCount, setMatchPausedFlag } from '../redis/cache.js';
 import { wsHub } from '../ws/hub.js';
 
@@ -538,10 +538,23 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   // 10. Admin observability metrics summary
   app.get('/api/admin/metrics/summary', { preHandler: [requireAdmin] }, async (_req, reply) => {
-    const [matches, stats] = await Promise.all([
+    const [matches, stats, rawMetrics] = await Promise.all([
       getAllMatches(),
       getAdminModerationAndChatStats(),
+      metricsRegistry.getMetricsAsJSON().catch(() => []),
     ]);
+
+    const sumMetric = (name: string): number => {
+      const m = rawMetrics.find((entry) => entry.name === name);
+      if (!m || !Array.isArray(m.values)) return 0;
+      return m.values.reduce((acc, v) => acc + (typeof v.value === 'number' && Number.isFinite(v.value) ? v.value : 0), 0);
+    };
+
+    const getSingleMetric = (name: string): number | null => {
+      const m = rawMetrics.find((entry) => entry.name === name);
+      const first = m && Array.isArray(m.values) ? m.values[0] : undefined;
+      return typeof first?.value === 'number' && Number.isFinite(first.value) ? first.value : null;
+    };
 
     const viewerEntries = await Promise.all(
       matches.map(async (m) => [m.id, await getMatchViewerCount(m.id)] as const),
@@ -554,6 +567,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const mem = process.memoryUsage();
+    const cpu = process.cpuUsage();
+    const eventLoopLagSec = getSingleMetric('krikbuzz_nodejs_eventloop_lag_p99_seconds');
+    const configuredGrafanaUrl = (process.env.GRAFANA_URL ?? '').trim().replace(/\/+$/, '') || null;
+
     const summary: AdminMetricsSummaryDTO = {
       instanceId: env.INSTANCE_ID,
       mode: env.SINGLE_INSTANCE_ECO ? 'single_instance_eco' : 'redis_cluster',
@@ -567,6 +584,23 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       chatStats: {
         totalMessagesLastHour: stats.totalMessagesLastHour,
         blockedLastHour: stats.blockedLastHour,
+      },
+      grafanaUrl: configuredGrafanaUrl,
+      runtime: {
+        nodeVersion: process.version,
+        heapTotalMb: Math.round((mem.heapTotal / (1024 * 1024)) * 10) / 10,
+        externalMb: Math.round((mem.external / (1024 * 1024)) * 10) / 10,
+        wsConnectionsLocal: Math.round(sumMetric('krikbuzz_ws_connections_active')),
+        cpuUserSec: Math.round((cpu.user / 1_000_000) * 100) / 100,
+        cpuSystemSec: Math.round((cpu.system / 1_000_000) * 100) / 100,
+        eventLoopLagP99Ms:
+          eventLoopLagSec !== null ? Math.round(eventLoopLagSec * 1000 * 100) / 100 : null,
+      },
+      counters: {
+        ballsBowledTotal: Math.round(sumMetric('krikbuzz_balls_bowled_total')),
+        httpRequestsTotal: Math.round(sumMetric('krikbuzz_http_requests_total')),
+        wsMessagesSentTotal: Math.round(sumMetric('krikbuzz_ws_messages_sent_total')),
+        jevFallbackTotal: Math.round(sumMetric('krikbuzz_jev_fallback_total')),
       },
     };
 

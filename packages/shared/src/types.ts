@@ -152,6 +152,22 @@ export interface AdminMetricsSummaryDTO {
     totalMessagesLastHour: number;
     blockedLastHour: number;
   };
+  grafanaUrl?: string | null;
+  runtime?: {
+    nodeVersion: string;
+    heapTotalMb: number;
+    externalMb: number;
+    wsConnectionsLocal: number;
+    cpuUserSec: number;
+    cpuSystemSec: number;
+    eventLoopLagP99Ms: number | null;
+  };
+  counters?: {
+    ballsBowledTotal: number;
+    httpRequestsTotal: number;
+    wsMessagesSentTotal: number;
+    jevFallbackTotal: number;
+  };
 }
 
 export interface AuthResponse {

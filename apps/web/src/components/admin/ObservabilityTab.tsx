@@ -2,12 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Ban,
+  Check,
+  Copy,
   Cpu,
+  Database,
   ExternalLink,
   Eye,
+  Gauge,
+  Globe,
   MessageSquare,
+  Radio,
   RefreshCw,
   Server,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   Cell,
@@ -20,13 +27,25 @@ import type { AdminMetricsSummaryDTO } from '@krikbuzz/shared';
 import { api, ApiError } from '@/lib/api';
 import { AnimatedNumber } from '@/components/cricket/AnimatedScoreValue';
 import { Button } from '@/components/ui/button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
 interface ObservabilityTabProps {
   token: string;
 }
 
-const GRAFANA_URL = ((import.meta.env.VITE_GRAFANA_URL as string | undefined) ?? '')
+const ENV_GRAFANA_URL = ((import.meta.env.VITE_GRAFANA_URL as string | undefined) ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+
+const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '')
   .trim()
   .replace(/\/+$/, '');
 
@@ -56,6 +75,7 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
   const [summary, setSummary] = useState<AdminMetricsSummaryDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiedMetrics, setCopiedMetrics] = useState(false);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -77,6 +97,35 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [loadSummary]);
+
+  const grafanaBase = (summary?.grafanaUrl || ENV_GRAFANA_URL || '').replace(/\/+$/, '');
+  const isGrafanaCloud = grafanaBase.includes('.grafana.net');
+  const grafanaDashboardUrl = grafanaBase
+    ? grafanaBase.includes('/d/') || grafanaBase.includes('/public-dashboards/')
+      ? grafanaBase
+      : `${grafanaBase}/dashboards`
+    : '';
+  const prometheusExploreUrl = grafanaBase
+    ? isGrafanaCloud
+      ? `${grafanaBase}/explore?schemaVersion=1&panes=${encodeURIComponent(
+          JSON.stringify({
+            p1: {
+              datasource: 'grafanacloud-prom',
+              queries: [{ refId: 'A', expr: 'krikbuzz_live_viewers' }],
+              range: { from: 'now-1h', to: 'now' },
+            },
+          }),
+        )}`
+      : `${grafanaBase}/explore`
+    : '';
+  const metricsEndpointUrl = API_BASE ? `${API_BASE}/metrics` : `${window.location.origin}/metrics`;
+
+  const handleCopyMetricsUrl = () => {
+    void navigator.clipboard?.writeText(metricsEndpointUrl).then(() => {
+      setCopiedMetrics(true);
+      window.setTimeout(() => setCopiedMetrics(false), 1800);
+    });
+  };
 
   const viewersList = summary
     ? Object.entries(summary.viewersByMatch)
@@ -107,8 +156,14 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
     : 0;
   const blockedCount = summary?.chatStats.blockedLastHour ?? 0;
 
+  const heapPct =
+    summary?.runtime && summary.runtime.heapTotalMb > 0
+      ? Math.min(100, Math.round((summary.heapUsedMb / summary.runtime.heapTotalMb) * 100))
+      : null;
+
   return (
     <div className="space-y-5">
+      {/* Header + 1-Click Refresh */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <Activity className="h-4 w-4 text-[#4285f4]" />
@@ -117,7 +172,7 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
               System Status &amp; Telemetry
             </h2>
             <p className="text-xs text-zinc-400">
-              Auto-refreshes every 15 seconds from the active API cluster
+              Live cluster counters, runtime health, and 1-click Grafana &amp; Prometheus access
             </p>
           </div>
         </div>
@@ -132,6 +187,64 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
           Refresh
         </Button>
       </div>
+
+      {/* 1-Click Observability Launch Bar (Always Visible for All Admins) */}
+      <section className="rounded-2xl border border-[#4285f4]/25 bg-[#11141a] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <Gauge className="h-4 w-4 text-[#4285f4]" />
+            <h3 className="text-[13px] font-semibold text-white">
+              Grafana &amp; Prometheus Quick Access
+            </h3>
+          </div>
+          <p className="text-xs text-zinc-400 truncate">
+            {grafanaBase
+              ? `Connected stack: ${grafanaBase}`
+              : 'Configure GRAFANA_URL on backend or VITE_GRAFANA_URL on frontend for direct links.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {grafanaDashboardUrl && (
+            <a
+              href={grafanaDashboardUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4285f4] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#669df6] transition-colors"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Open Grafana
+            </a>
+          )}
+          {prometheusExploreUrl && (
+            <a
+              href={prometheusExploreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/12 px-3.5 py-2 text-xs font-semibold text-[#fcd34d] hover:bg-[#f59e0b]/20 transition-colors"
+            >
+              <Database className="h-3.5 w-3.5" />
+              Open Prometheus
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={handleCopyMetricsUrl}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#161b22] px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-[#1c222b] transition-colors cursor-pointer"
+          >
+            {copiedMetrics ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#4285f4]" />
+                Copied /metrics
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy /metrics URL
+              </>
+            )}
+          </button>
+        </div>
+      </section>
 
       {error && (
         <div
@@ -153,6 +266,7 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
         </div>
       ) : summary ? (
         <>
+          {/* Primary Audience & Safety KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
               <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -175,8 +289,10 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
               <p className="mt-2.5 text-2xl font-bold text-white tabular-nums">
                 <AnimatedNumber value={summary.chatStats.totalMessagesLastHour} />
               </p>
-              <p className="mt-1 text-xs text-[#fca5a5] tabular-nums">
-                {allowedCount} allowed · {blockedCount} blocked
+              <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+                <span className="text-[#8ab4f8]">{allowedCount} allowed</span>
+                {' · '}
+                <span className="text-[#fca5a5]">{blockedCount} blocked</span>
               </p>
             </div>
 
@@ -200,13 +316,63 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
                 <AnimatedNumber value={summary.memoryRssMb} suffix=" MB" />
               </p>
               <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-                Heap {summary.heapUsedMb} MB · Up {formatUptime(summary.uptimeSeconds)}
+                Heap {summary.heapUsedMb} MB{heapPct !== null ? ` (${heapPct}%)` : ''} · Up {formatUptime(summary.uptimeSeconds)}
               </p>
             </div>
           </div>
 
+          {/* Cluster Counters Row (Since Instance Boot) */}
+          {summary.counters && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <Globe className="h-3.5 w-3.5 text-[#4285f4]" />
+                  HTTP Requests
+                </div>
+                <p className="mt-2 text-xl font-bold text-white tabular-nums">
+                  {summary.counters.httpRequestsTotal.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">Served since boot</p>
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <Radio className="h-3.5 w-3.5 text-[#4285f4]" />
+                  WS Frames Sent
+                </div>
+                <p className="mt-2 text-xl font-bold text-white tabular-nums">
+                  {summary.counters.wsMessagesSentTotal.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">Realtime broadcasts</p>
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <Activity className="h-3.5 w-3.5 text-[#f59e0b]" />
+                  Balls Bowled
+                </div>
+                <p className="mt-2 text-xl font-bold text-white tabular-nums">
+                  {summary.counters.ballsBowledTotal.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">Committed deliveries</p>
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#a855f7]" />
+                  J-Ai Fallbacks
+                </div>
+                <p className="mt-2 text-xl font-bold text-white tabular-nums">
+                  {summary.counters.jevFallbackTotal.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">Handled by G-Ai</p>
+              </div>
+            </div>
+          )}
+
+          {/* Viewers & Moderation Breakdown */}
           <div className="grid gap-4 lg:grid-cols-2">
-            {/* Horizontal Bar / Progress Meter List for Live Viewers */}
+            {/* Ranked Horizontal Meter List for Live Viewers */}
             <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-5 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -264,7 +430,7 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
               )}
             </section>
 
-            {/* Donut / Pie Chart for Moderation Source Distribution */}
+            {/* Donut Chart for Moderation Source Distribution */}
             <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] p-5 space-y-4">
               <div>
                 <h3 className="text-[14px] font-semibold text-white">
@@ -287,7 +453,9 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
                         cy="50%"
                         innerRadius={60}
                         outerRadius={86}
-                        paddingAngle={totalModerationActions > 0 && nonZeroModerationData.length > 1 ? 2 : 0}
+                        paddingAngle={
+                          totalModerationActions > 0 && nonZeroModerationData.length > 1 ? 2 : 0
+                        }
                         stroke="none"
                         isAnimationActive={false}
                       >
@@ -358,53 +526,85 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
             </section>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#11141a] px-5 py-3.5 text-[13px] text-zinc-300">
-            <span className="inline-flex items-center gap-2">
-              <Server className="h-4 w-4 text-[#4285f4]" />
-              Instance: <strong className="text-white">{summary.instanceId}</strong>
-            </span>
-            <span
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs font-semibold',
-                summary.mode === 'redis_cluster'
-                  ? 'border-[#4285f4]/40 bg-[#4285f4]/12 text-[#8ab4f8]'
-                  : 'border-white/[0.14] bg-[#161b22] text-zinc-200',
-              )}
-            >
-              {summary.mode === 'redis_cluster' ? 'Redis Cluster Mode' : 'Single Instance Eco'}
-            </span>
-          </div>
+          {/* Detailed Node.js Runtime Health Table */}
+          <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <Server className="h-4 w-4 text-[#4285f4]" />
+                <h3 className="text-[14px] font-semibold text-white">
+                  Runtime &amp; Cluster Diagnostics
+                </h3>
+              </div>
+              <span
+                className={cn(
+                  'rounded-full border px-3 py-1 text-[11px] font-semibold',
+                  summary.mode === 'redis_cluster'
+                    ? 'border-[#4285f4]/40 bg-[#4285f4]/12 text-[#8ab4f8]'
+                    : 'border-white/[0.14] bg-[#161b22] text-zinc-200',
+                )}
+              >
+                {summary.mode === 'redis_cluster' ? 'Redis Cluster Mode' : 'Single Instance Eco'}
+              </span>
+            </div>
+
+            <Table>
+              <TableHeader>
+                <TableRow className="border-white/[0.06] hover:bg-transparent">
+                  <TableHead className="text-[11px] uppercase tracking-wider text-zinc-500">Metric</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-zinc-500">Value</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-zinc-500">Metric</TableHead>
+                  <TableHead className="text-[11px] uppercase tracking-wider text-zinc-500">Value</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow className="border-white/[0.06]">
+                  <TableCell className="text-xs text-zinc-400">Instance ID</TableCell>
+                  <TableCell className="text-xs font-semibold text-white">{summary.instanceId}</TableCell>
+                  <TableCell className="text-xs text-zinc-400">Node.js Version</TableCell>
+                  <TableCell className="text-xs font-semibold text-white tabular-nums">
+                    {summary.runtime?.nodeVersion ?? '—'}
+                  </TableCell>
+                </TableRow>
+                <TableRow className="border-white/[0.06]">
+                  <TableCell className="text-xs text-zinc-400">Process Uptime</TableCell>
+                  <TableCell className="text-xs font-semibold text-white tabular-nums">
+                    {formatUptime(summary.uptimeSeconds)}
+                  </TableCell>
+                  <TableCell className="text-xs text-zinc-400">Local WS Sockets</TableCell>
+                  <TableCell className="text-xs font-semibold text-white tabular-nums">
+                    {summary.runtime?.wsConnectionsLocal ?? summary.totalViewers}
+                  </TableCell>
+                </TableRow>
+                <TableRow className="border-white/[0.06]">
+                  <TableCell className="text-xs text-zinc-400">Heap Used / Total</TableCell>
+                  <TableCell className="text-xs font-semibold text-white tabular-nums">
+                    {summary.heapUsedMb} MB / {summary.runtime?.heapTotalMb ?? '—'} MB
+                  </TableCell>
+                  <TableCell className="text-xs text-zinc-400">External Memory</TableCell>
+                  <TableCell className="text-xs font-semibold text-white tabular-nums">
+                    {summary.runtime?.externalMb ?? '—'} MB
+                  </TableCell>
+                </TableRow>
+                <TableRow className="border-white/[0.06]">
+                  <TableCell className="text-xs text-zinc-400">CPU Time (User / Sys)</TableCell>
+                  <TableCell className="text-xs font-semibold text-white tabular-nums">
+                    {summary.runtime
+                      ? `${summary.runtime.cpuUserSec}s / ${summary.runtime.cpuSystemSec}s`
+                      : '—'}
+                  </TableCell>
+                  <TableCell className="text-xs text-zinc-400">Event Loop Lag (p99)</TableCell>
+                  <TableCell className="text-xs font-semibold text-[#8ab4f8] tabular-nums">
+                    {summary.runtime?.eventLoopLagP99Ms !== null &&
+                    summary.runtime?.eventLoopLagP99Ms !== undefined
+                      ? `${summary.runtime.eventLoopLagP99Ms} ms`
+                      : '—'}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </section>
         </>
       ) : null}
-
-      {GRAFANA_URL.length > 0 && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-[13px] font-semibold text-white">External Grafana Dashboards</h3>
-            <p className="text-xs text-zinc-400">Open full Prometheus metrics explorer</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={`${GRAFANA_URL}/d/krikbuzz-live-overview`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-[#090b0f] hover:bg-zinc-200 transition-colors"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Open Grafana
-            </a>
-            <a
-              href={GRAFANA_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#161b22] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-[#1c222b] transition-colors"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Home
-            </a>
-          </div>
-        </section>
-      )}
     </div>
   );
 }
