@@ -108,15 +108,23 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
   }, [loadSummary]);
 
   const grafanaBase = (summary?.grafanaUrl || ENV_GRAFANA_URL || '').replace(/\/+$/, '');
-  const isGrafanaCloud = grafanaBase.includes('.grafana.net');
+  const grafanaOrigin = (() => {
+    if (!grafanaBase) return '';
+    try {
+      return new URL(grafanaBase).origin;
+    } catch {
+      return grafanaBase;
+    }
+  })();
+  const isGrafanaCloud = grafanaOrigin.includes('.grafana.net');
   const grafanaDashboardUrl = grafanaBase
     ? grafanaBase.includes('/d/') || grafanaBase.includes('/public-dashboards/')
       ? grafanaBase
       : `${grafanaBase}/dashboards`
     : '';
-  const prometheusExploreUrl = grafanaBase
+  const prometheusExploreUrl = grafanaOrigin
     ? isGrafanaCloud
-      ? `${grafanaBase}/explore?schemaVersion=1&panes=${encodeURIComponent(
+      ? `${grafanaOrigin}/explore?schemaVersion=1&panes=${encodeURIComponent(
           JSON.stringify({
             p1: {
               datasource: 'grafanacloud-prom',
@@ -125,7 +133,7 @@ export function ObservabilityTab({ token }: ObservabilityTabProps) {
             },
           }),
         )}`
-      : `${grafanaBase}/explore`
+      : `${grafanaOrigin}/explore`
     : '';
   const metricsEndpointUrl = API_BASE ? `${API_BASE}/metrics` : `${window.location.origin}/metrics`;
 
