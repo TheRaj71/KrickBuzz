@@ -2,15 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
   Eye,
-  LogIn,
   MapPin,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { BallDTO, MatchInfoDTO, MatchSummaryDTO, ScorecardDTO, UserDTO } from '@krikbuzz/shared';
+import type { BallDTO, MatchInfoDTO, MatchSummaryDTO, ScorecardDTO } from '@krikbuzz/shared';
 import type { ConnectionStatus } from '@/lib/useMatchStream';
 import { TeamFlag } from '@/components/TeamFlag';
-import { UserAvatar } from '@/components/UserAvatar';
+import { BellToggle } from '@/components/ui/BellToggle';
 import { LivePulseDot } from '@/components/cricket/AnimatedCricketIcons';
 import { AnimatedNumber, AnimatedScoreline } from '@/components/cricket/AnimatedScoreValue';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,9 +32,8 @@ interface ScoreHeaderProps {
   status: ConnectionStatus;
   lastSavedAt: string | null;
   lastBallFlash: 'wicket' | 'six' | 'four' | null;
-  user: UserDTO | null;
-  onOpenProfile: () => void;
-  onOpenAuth: () => void;
+  isMatchSubscribed?: boolean;
+  onToggleMatchAlert?: (nextActive: boolean) => void;
 }
 
 export function ScoreHeader({
@@ -47,9 +45,8 @@ export function ScoreHeader({
   status,
   lastSavedAt,
   lastBallFlash,
-  user,
-  onOpenProfile,
-  onOpenAuth,
+  isMatchSubscribed = false,
+  onToggleMatchAlert,
 }: ScoreHeaderProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -266,29 +263,18 @@ export function ScoreHeader({
             <span className="hidden sm:inline text-zinc-500">watching</span>
           </span>
 
-          {/* Compact mobile/tablet auth & avatar controls (desktop also has sidebar footer) */}
-          <div className="lg:hidden">
-            {user ? (
-              <button
-                type="button"
-                onClick={onOpenProfile}
-                aria-label="Open profile and settings"
-                title={user.name}
-                className="flex items-center gap-1.5 rounded-full border border-white/[0.10] bg-[#161b22] p-0.5 hover:border-white/[0.22] transition-colors cursor-pointer"
-              >
-                <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="sm" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#090b0f] hover:bg-zinc-200 transition-colors cursor-pointer"
-              >
-                <LogIn className="h-3 w-3" />
-                Sign In
-              </button>
-            )}
-          </div>
+          <BellToggle
+            active={isMatchSubscribed}
+            onChange={(next) => onToggleMatchAlert?.(next)}
+            size="sm"
+            activeColor="#4285f4"
+            showDot={isMatchSubscribed}
+            label={
+              isMatchSubscribed
+                ? `Mute alerts for ${matchTitle}`
+                : `Subscribe to alerts for ${matchTitle}`
+            }
+          />
         </div>
       </div>
 
@@ -583,50 +569,11 @@ export function ScoreHeader({
                         </div>
                       </div>
                     </div>
-
-                    {scorecard.recentOverBalls.length > 0 && (
-                      <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-none border-t border-white/[0.06] pt-2">
-                        <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
-                          Ov {scorecard.currentOver}
-                        </span>
-                        {scorecard.recentOverBalls.map((b) => (
-                          <span
-                            key={b.seq}
-                            className={cn(
-                              'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums',
-                              getBallChipTone(b),
-                            )}
-                          >
-                            {b.label}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-xs text-zinc-400">
-                    {info?.toss ? `Toss: ${info.toss}` : 'Full scorecard and analytics available below'}
-                  </div>
-                  {scorecard.recentOverBalls.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                      <span className="mr-1 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 tabular-nums">
-                        Ov {scorecard.currentOver}
-                      </span>
-                      {scorecard.recentOverBalls.map((b) => (
-                        <span
-                          key={b.seq}
-                          className={cn(
-                            'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums',
-                            getBallChipTone(b),
-                          )}
-                        >
-                          {b.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                <div className="text-xs text-zinc-400">
+                  {info?.toss ? `Toss: ${info.toss}` : 'Full scorecard and analytics available below'}
                 </div>
               )}
             </div>

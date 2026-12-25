@@ -280,20 +280,20 @@ export function ModerationTab({
 
       {/* Appeals Queue */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <Flag className="h-4 w-4 text-[#f59e0b]" />
-            <div>
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 border-b border-white/[0.06] bg-[#161b22] px-4 py-3.5 sm:px-5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <Flag className="mt-0.5 h-4 w-4 shrink-0 text-[#f59e0b]" />
+            <div className="min-w-0">
               <h2 className="text-[14px] font-semibold text-white">Appeals Queue</h2>
               <p className="text-xs text-zinc-400">
                 Review fan appeals and triggered AI moderation incidents
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <span
               className={cn(
-                'rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums',
+                'whitespace-nowrap shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums',
                 openAppealsCount > 0
                   ? 'border-[#f59e0b]/40 bg-[#f59e0b]/12 text-[#fcd34d]'
                   : 'border-white/[0.12] bg-[#11141a] text-zinc-300',
@@ -508,10 +508,10 @@ export function ModerationTab({
 
       {/* AI Moderation Logs */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="h-4 w-4 text-[#4285f4]" />
-            <div>
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 border-b border-white/[0.06] bg-[#161b22] px-4 py-3.5 sm:px-5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#4285f4]" />
+            <div className="min-w-0">
               <h2 className="text-[14px] font-semibold text-white">AI Moderation Logs</h2>
               <p className="text-xs text-zinc-400">
                 Audit trail with model source, confidence meter, and full reason text
@@ -519,8 +519,8 @@ export function ModerationTab({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-[150px]">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="flex-1 min-w-[130px] sm:w-[150px] sm:flex-none">
               <Select
                 value={sourceFilter}
                 onValueChange={(v) => setSourceFilter(v as SourceFilter)}
@@ -538,7 +538,7 @@ export function ModerationTab({
               </Select>
             </div>
 
-            <div className="w-[150px]">
+            <div className="flex-1 min-w-[130px] sm:w-[150px] sm:flex-none">
               <Select
                 value={actionFilter}
                 onValueChange={(v) => setActionFilter(v as ActionFilter)}
@@ -722,17 +722,17 @@ export function ModerationTab({
 
       {/* Live Chat Review */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#11141a] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#161b22] px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <MessageSquareOff className="h-4 w-4 text-[#4285f4]" />
-            <div>
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-2.5 border-b border-white/[0.06] bg-[#161b22] px-4 py-3.5 sm:px-5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <MessageSquareOff className="mt-0.5 h-4 w-4 shrink-0 text-[#4285f4]" />
+            <div className="min-w-0">
               <h2 className="text-[14px] font-semibold text-white">Live Chat Review</h2>
               <p className="text-xs text-zinc-400">
                 Inspect active messages in {matchId} and remove or restrict offenders
               </p>
             </div>
           </div>
-          <span className="text-xs font-medium text-zinc-300 tabular-nums">
+          <span className="shrink-0 whitespace-nowrap text-xs font-medium text-zinc-300 tabular-nums">
             {chatMessages.length} active
           </span>
         </div>

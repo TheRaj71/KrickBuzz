@@ -12,13 +12,13 @@ import {
   useMotionValue,
   useReducedMotion,
   useSpring,
+  useTransform,
 } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import {
   AnimatedBatIcon,
   AnimatedCricketBall,
   AnimatedStumpsIcon,
-  BoundaryBadgeIcon,
 } from './AnimatedCricketIcons';
 import { broadcastEase, overlayBanner, snappySpring } from './motion';
 
@@ -62,8 +62,8 @@ const EVENT_THEMES: Record<MatchEventKind, EventTheme> = {
     rail: '#4285f4',
     border: 'rgba(66, 133, 244, 0.45)',
     pillBg: '#4285f4',
-    pillText: '#041f15',
-    headlineColor: '#ecfdf5',
+    pillText: '#ffffff',
+    headlineColor: '#eff6ff',
     defaultTitle: 'SIX',
     defaultPill: '+6 RUNS',
   },
@@ -139,7 +139,7 @@ function SixArcGraphic({ reduced }: { reduced: boolean }) {
         <motion.circle
           r="3.2"
           fill="#4285f4"
-          stroke="#ecfdf5"
+          stroke="#eff6ff"
           strokeWidth="1"
           initial={reduced ? { cx: 44, cy: 14 } : { cx: 8, cy: 34 }}
           animate={
@@ -154,7 +154,7 @@ function SixArcGraphic({ reduced }: { reduced: boolean }) {
         />
       </svg>
       <div className="relative z-10 -translate-x-2 translate-y-1.5">
-        <AnimatedBatIcon size={24} swing color="#ecfdf5" />
+        <AnimatedBatIcon size={24} swing color="#eff6ff" />
       </div>
     </div>
   );
@@ -198,8 +198,23 @@ function EventVisual({ kind, reduced }: { kind: MatchEventKind; reduced: boolean
   }
   if (kind === 'free_hit') {
     return (
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center">
-        <BoundaryBadgeIcon kind="free_hit" size={34} />
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#221a09] border border-[#f59e0b]/40">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <motion.circle
+            cx="12"
+            cy="12"
+            r="8.5"
+            stroke="#f59e0b"
+            strokeWidth="1.75"
+            strokeDasharray="4 2.5"
+            initial={reduced ? { rotate: 0 } : { rotate: 0 }}
+            animate={reduced ? { rotate: 0 } : { rotate: 180 }}
+            transition={{ duration: 1.6, ease: 'linear', repeat: Infinity }}
+            style={{ originX: '12px', originY: '12px' }}
+          />
+          <circle cx="12" cy="12" r="4" fill="#f59e0b" />
+          <path d="M9.5 12h5" stroke="#1a1102" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
       </div>
     );
   }
@@ -243,9 +258,155 @@ function buildPillText(event: MatchEvent, theme: EventTheme): string {
   return theme.defaultPill;
 }
 
+function SwipeableEventToast({
+  event,
+  durationMs,
+  shouldReduceMotion,
+  onDismiss,
+}: {
+  event: MatchEvent;
+  durationMs: number;
+  shouldReduceMotion: boolean;
+  onDismiss: () => void;
+}) {
+  const theme = EVENT_THEMES[event.kind];
+  const subtitle = buildSubtitle(event);
+  const pillText = buildPillText(event, theme);
+  const headline = event.title ?? theme.defaultTitle;
+  const isEditorial =
+    event.kind === 'over_complete' || event.kind === 'innings_break';
+
+  const dragX = useMotionValue(0);
+  const dragY = useMotionValue(0);
+  const dragOpacity = useTransform([dragX, dragY], (values: number[]) => {
+    const x = values[0] ?? 0;
+    const y = values[1] ?? 0;
+    const xRatio = Math.abs(x) / 140;
+    const yRatio = y < 0 ? Math.abs(y) / 100 : 0;
+    return Math.max(0.2, 1 - Math.max(xRatio, yRatio) * 0.8);
+  });
+
+  const dismissedRef = useRef(false);
+  const triggerDismiss = () => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    onDismiss();
+  };
+
+  return (
+    <motion.div
+      variants={
+        shouldReduceMotion
+          ? {
+              hidden: { opacity: 0 },
+              visible: { opacity: 1, transition: { duration: 0.15 } },
+              exit: { opacity: 0, transition: { duration: 0.15 } },
+            }
+          : overlayBanner
+      }
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      drag
+      dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+      dragElastic={{ left: 0.75, right: 0.75, top: 0.75, bottom: 0.12 }}
+      dragTransition={{ bounceStiffness: 420, bounceDamping: 32 }}
+      onDragEnd={(_e, info) => {
+        if (
+          Math.abs(info.offset.x) > 45 ||
+          Math.abs(info.velocity.x) > 280 ||
+          info.offset.y < -40 ||
+          info.velocity.y < -280
+        ) {
+          triggerDismiss();
+        }
+      }}
+      style={{
+        x: dragX,
+        y: dragY,
+        opacity: shouldReduceMotion ? undefined : dragOpacity,
+        border: `1px solid ${theme.border}`,
+      }}
+      className={cn(
+        'pointer-events-auto relative flex w-full max-w-[390px] touch-none select-none items-center gap-3 overflow-hidden rounded-2xl bg-[#0e1218]/96 py-2.5 pl-4 pr-2.5 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.8)] backdrop-blur-xl md:w-auto md:min-w-[320px] cursor-grab active:cursor-grabbing',
+        isEditorial && 'py-2',
+      )}
+    >
+      {/* Solid architectural left accent rail */}
+      <span
+        className="absolute inset-y-0 left-0 w-1"
+        style={{ backgroundColor: theme.rail }}
+        aria-hidden="true"
+      />
+
+      <EventVisual kind={event.kind} reduced={shouldReduceMotion} />
+
+      <div className="min-w-0 flex-1 pr-1">
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              'font-bold tracking-tight',
+              isEditorial ? 'text-xs uppercase tracking-[0.08em]' : 'text-lg leading-none',
+            )}
+            style={{ color: theme.headlineColor }}
+          >
+            {headline}
+          </span>
+          <span
+            className="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] tabular-nums"
+            style={{
+              backgroundColor: theme.pillBg,
+              color: theme.pillText,
+            }}
+          >
+            {pillText}
+          </span>
+        </div>
+        {subtitle && (
+          <p className="mt-1 truncate text-xs font-medium text-[#94a3b8]">
+            {subtitle}
+          </p>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          triggerDismiss();
+        }}
+        aria-label="Dismiss alert"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+
+      {/* Depleting solid duration hairline */}
+      <motion.span
+        key={`bar-${event.id}`}
+        className="absolute inset-x-0 bottom-0 h-[2px]"
+        style={{
+          backgroundColor: theme.rail,
+          transformOrigin: 'left center',
+          opacity: 0.7,
+        }}
+        initial={{ scaleX: 1 }}
+        animate={{ scaleX: 0 }}
+        transition={{
+          duration: durationMs / 1000,
+          ease: 'linear',
+        }}
+        aria-hidden="true"
+      />
+    </motion.div>
+  );
+}
+
 /**
  * Non-intrusive Apple Sports / ESPN+ style broadcast banner for key match moments.
- * Floats top-center on desktop and compactly above the floating bottom pill on mobile.
+ * Floats top-right on desktop and compactly above the floating bottom pill on mobile.
+ * Supports swipe left/right/up to dismiss with live opacity fade.
  */
 export function MatchEventOverlay({
   event,
@@ -275,117 +436,15 @@ export function MatchEventOverlay({
       aria-atomic="true"
     >
       <AnimatePresence mode="wait">
-        {event && (() => {
-          const theme = EVENT_THEMES[event.kind];
-          const subtitle = buildSubtitle(event);
-          const pillText = buildPillText(event, theme);
-          const headline = event.title ?? theme.defaultTitle;
-          const isEditorial =
-            event.kind === 'over_complete' || event.kind === 'innings_break';
-
-          return (
-            <motion.div
-              key={event.id}
-              variants={
-                shouldReduceMotion
-                  ? {
-                      hidden: { opacity: 0 },
-                      visible: { opacity: 1, transition: { duration: 0.15 } },
-                      exit: { opacity: 0, transition: { duration: 0.15 } },
-                    }
-                  : overlayBanner
-              }
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              drag
-              dragDirectionLock
-              dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
-              dragElastic={{ left: 0.45, right: 0.45, top: 0.4, bottom: 0.08 }}
-              onDragEnd={(_e, info) => {
-                if (
-                  Math.abs(info.offset.x) > 65 ||
-                  Math.abs(info.velocity.x) > 420 ||
-                  info.offset.y < -35 ||
-                  info.velocity.y < -320
-                ) {
-                  onCompleteRef.current?.();
-                }
-              }}
-              className={cn(
-                'pointer-events-auto relative flex w-full max-w-[390px] touch-pan-x items-center gap-3 overflow-hidden rounded-2xl bg-[#0e1218] py-2.5 pl-4 pr-2.5 shadow-[0_20px_50px_-14px_rgba(0,0,0,0.8)] md:w-auto md:min-w-[320px] cursor-grab active:cursor-grabbing',
-                isEditorial && 'py-2',
-              )}
-              style={{
-                border: `1px solid ${theme.border}`,
-              }}
-            >
-              {/* Solid architectural left accent rail */}
-              <span
-                className="absolute inset-y-0 left-0 w-1"
-                style={{ backgroundColor: theme.rail }}
-                aria-hidden="true"
-              />
-
-              <EventVisual kind={event.kind} reduced={shouldReduceMotion} />
-
-              <div className="min-w-0 flex-1 pr-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      'font-bold tracking-tight',
-                      isEditorial ? 'text-xs uppercase tracking-[0.08em]' : 'text-lg leading-none',
-                    )}
-                    style={{ color: theme.headlineColor }}
-                  >
-                    {headline}
-                  </span>
-                  <span
-                    className="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] tabular-nums"
-                    style={{
-                      backgroundColor: theme.pillBg,
-                      color: theme.pillText,
-                    }}
-                  >
-                    {pillText}
-                  </span>
-                </div>
-                {subtitle && (
-                  <p className="mt-1 truncate text-xs font-medium text-[#94a3b8]">
-                    {subtitle}
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onCompleteRef.current?.()}
-                aria-label="Dismiss alert"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-white/[0.08] hover:text-zinc-200 transition-colors cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-
-              {/* Depleting solid duration hairline */}
-              <motion.span
-                key={`bar-${event.id}`}
-                className="absolute inset-x-0 bottom-0 h-[2px]"
-                style={{
-                  backgroundColor: theme.rail,
-                  transformOrigin: 'left center',
-                  opacity: 0.7,
-                }}
-                initial={{ scaleX: 1 }}
-                animate={{ scaleX: 0 }}
-                transition={{
-                  duration: durationMs / 1000,
-                  ease: 'linear',
-                }}
-                aria-hidden="true"
-              />
-            </motion.div>
-          );
-        })()}
+        {event && (
+          <SwipeableEventToast
+            key={event.id}
+            event={event}
+            durationMs={durationMs}
+            shouldReduceMotion={shouldReduceMotion}
+            onDismiss={() => onCompleteRef.current?.()}
+          />
+        )}
       </AnimatePresence>
     </div>
   );

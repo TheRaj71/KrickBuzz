@@ -406,4 +406,11 @@ export const api = {
         keys: sub.keys,
       }),
     }),
+
+  unsubscribePush: (endpoint: string, token?: string | null) =>
+    request<{ ok: boolean; removed: number }>('/api/push/unsubscribe', {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ endpoint }),
+    }),
 };

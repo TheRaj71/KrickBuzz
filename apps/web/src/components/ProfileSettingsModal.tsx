@@ -9,16 +9,7 @@ import {
 } from 'lucide-react';
 import type { UserDTO } from '@krikbuzz/shared';
 import { api, ApiError } from '@/lib/api';
-import { useIsDesktop } from '@/lib/useMediaQuery';
 import { UserAvatar } from '@/components/UserAvatar';
-import GlassSurface from '@/components/GlassSurface';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   Sheet,
   SheetContent,
@@ -26,7 +17,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { Button } from '@/components/ui/button';
 
 interface ProfileSettingsModalProps {
   open: boolean;
@@ -111,206 +101,137 @@ function ProfileBody({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Avatar & Identity — Nested Liquid Glass */}
-      <GlassSurface
-        width="100%"
-        height="auto"
-        borderRadius={18}
-        cutout
-        tint="#18202c"
-        tintOpacity={0.18}
-        frost={6}
-        refraction={0.85}
-        depth={16}
-        dispersion={0.18}
-        shine={1.25}
-        shadow={0.25}
-        interactive={false}
-        followPointer
-        intro={false}
-        adaptive={false}
-        className="w-full"
-      >
-        <div className="flex w-full items-center gap-4 p-4">
-          <UserAvatar name={user.name} avatarUrl={user.avatarUrl} size="lg" />
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div>
-              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
-              <p className="truncate text-xs text-zinc-300/80">{user.email}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => void handleFileChange(e)}
-                className="hidden"
-              />
-              <GlassSurface
-                width="auto"
-                height={34}
-                borderRadius={17}
-                cutout
-                tint="#ffffff"
-                tintOpacity={0.12}
-                frost={4}
-                refraction={0.95}
-                depth={12}
-                shine={1.3}
-                shadow={0.2}
-                elasticity={1}
-                interactive
-                followPointer
-                intro={false}
-                adaptive={false}
+    <div className="space-y-3.5">
+      {/* Avatar & Identity — Apple-style Grouped Section */}
+      <div className="flex w-full items-center gap-3.5 rounded-2xl border border-white/[0.08] bg-[#161b22] p-4 sm:gap-4">
+        <UserAvatar
+          name={user.name}
+          avatarUrl={user.avatarUrl}
+          role={user.role}
+          size="lg"
+        />
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div>
+            <p className="truncate text-sm font-semibold text-white">{user.name}</p>
+            <p className="truncate text-xs text-zinc-400">{user.email}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => void handleFileChange(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#1f2630] px-3 text-xs font-semibold text-white transition-all duration-150 hover:border-white/[0.22] hover:bg-[#262e3a] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5 shrink-0" />
+              {uploading ? 'Uploading...' : 'Change Photo'}
+            </button>
+            {user.avatarUrl && (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => void handleRemovePhoto()}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-zinc-400 transition-all duration-150 hover:bg-white/[0.06] hover:text-[#fca5a5] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap cursor-pointer"
               >
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => fileRef.current?.click()}
-                  className="inline-flex h-full items-center gap-1.5 px-3.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  {uploading ? 'Uploading...' : 'Change Photo'}
-                </button>
-              </GlassSurface>
-              {user.avatarUrl && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={uploading}
-                  onClick={() => void handleRemovePhoto()}
-                  className="text-zinc-300 hover:text-[#fca5a5] hover:bg-white/[0.08]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove
-                </Button>
-              )}
-            </div>
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                Remove
+              </button>
+            )}
           </div>
         </div>
-      </GlassSurface>
+      </div>
 
       {error && (
-        <p className="rounded-lg border border-[#ef4444]/30 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fca5a5]">
+        <p
+          role="alert"
+          className="rounded-xl border border-[#ef4444]/35 bg-[#ef4444]/14 px-3 py-2 text-xs text-[#fca5a5]"
+        >
           {error}
         </p>
       )}
 
-      {/* Settings List — Nested Liquid Glass */}
-      <GlassSurface
-        width="100%"
-        height="auto"
-        borderRadius={18}
-        cutout
-        tint="#18202c"
-        tintOpacity={0.18}
-        frost={6}
-        refraction={0.85}
-        depth={16}
-        dispersion={0.18}
-        shine={1.25}
-        shadow={0.25}
-        interactive={false}
-        followPointer
-        intro={false}
-        adaptive={false}
-        className="w-full"
-      >
-        <div className="w-full divide-y divide-white/[0.08] overflow-hidden rounded-[18px]">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenNotifications();
-            }}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.14] bg-white/[0.08]">
-                <Bell className="h-4 w-4 text-[#4285f4]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-zinc-100">Notification Settings</p>
-                <p className="text-[11px] text-zinc-400">
-                  New matches, wickets, boundaries, and results
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className={
-                  notificationsEnabled
-                    ? 'rounded-full bg-[#4285f4]/22 border border-[#4285f4]/45 px-2 py-0.5 text-[10px] font-semibold text-[#8ab4f8]'
-                    : 'rounded-full bg-white/[0.08] border border-white/[0.14] px-2 py-0.5 text-[10px] font-semibold text-zinc-300'
-                }
-              >
-                {notificationsEnabled ? 'On' : 'Off'}
-              </span>
-              <ChevronRight className="h-4 w-4 text-zinc-400" />
-            </div>
-          </button>
-
-          {user.role === 'admin' && onOpenAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenAdmin();
-              }}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.06] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/15">
-                  <ShieldCheck className="h-4 w-4 text-[#f59e0b]" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zinc-100">Admin Centre</p>
-                  <p className="text-[11px] text-zinc-400">
-                    Match controls, chat moderation, and roles
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-zinc-400" />
-            </button>
-          )}
-        </div>
-      </GlassSurface>
-
-      {/* Sign Out — Red Liquid Glass Button */}
-      <GlassSurface
-        width="100%"
-        height={44}
-        borderRadius={16}
-        cutout
-        tint="#ef4444"
-        tintOpacity={0.34}
-        frost={6}
-        refraction={1}
-        depth={16}
-        dispersion={0.22}
-        shine={1.35}
-        shadow={0.35}
-        elasticity={1}
-        interactive
-        followPointer
-        intro={false}
-        adaptive={false}
-        className="w-full"
-      >
+      {/* Settings List — Apple-style Grouped Section */}
+      <div className="divide-y divide-white/[0.08] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161b22]">
         <button
           type="button"
           onClick={() => {
             onClose();
-            onLogout();
+            onOpenNotifications();
           }}
-          className="flex h-full w-full items-center justify-center gap-2 text-xs font-semibold text-white cursor-pointer"
+          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-white/[0.04] active:bg-white/[0.06] cursor-pointer"
         >
-          <LogOut className="h-4 w-4" />
-          Sign Out
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.10] bg-[#1f2630]">
+              <Bell className="h-4 w-4 text-[#4285f4]" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold text-zinc-100">
+                Notification Settings
+              </p>
+              <p className="truncate text-[11px] text-zinc-400">
+                New matches, wickets, boundaries, and results
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className={
+                notificationsEnabled
+                  ? 'shrink-0 rounded-full border border-[#4285f4]/40 bg-[#4285f4]/18 px-2 py-0.5 text-[11px] font-semibold text-[#8ab4f8] whitespace-nowrap'
+                  : 'shrink-0 rounded-full border border-white/[0.12] bg-white/[0.06] px-2 py-0.5 text-[11px] font-semibold text-zinc-300 whitespace-nowrap'
+              }
+            >
+              {notificationsEnabled ? 'On' : 'Off'}
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+          </div>
         </button>
-      </GlassSurface>
+
+        {user.role === 'admin' && onOpenAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAdmin();
+            }}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-white/[0.04] active:bg-white/[0.06] cursor-pointer"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/12">
+                <ShieldCheck className="h-4 w-4 text-[#f59e0b]" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold text-zinc-100">
+                  Admin Centre
+                </p>
+                <p className="truncate text-[11px] text-zinc-400">
+                  Match controls, chat moderation, and roles
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+          </button>
+        )}
+      </div>
+
+      {/* Sign Out — Flat Crimson Action Button */}
+      <button
+        type="button"
+        onClick={() => {
+          onClose();
+          onLogout();
+        }}
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-[#ef4444]/30 bg-[#ef4444]/14 text-[13px] font-semibold text-[#fca5a5] transition-all duration-150 hover:border-[#ef4444]/45 hover:bg-[#ef4444]/20 active:scale-[0.98] cursor-pointer"
+      >
+        <LogOut className="h-4 w-4 shrink-0" />
+        Sign Out
+      </button>
     </div>
   );
 }
@@ -320,29 +241,12 @@ export function ProfileSettingsModal({
   onOpenChange,
   ...rest
 }: ProfileSettingsModalProps) {
-  const isDesktop = useIsDesktop();
   const close = () => onOpenChange(false);
-
-  if (isDesktop) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Profile &amp; Settings</DialogTitle>
-            <DialogDescription>
-              Manage your avatar photo and match alert preferences.
-            </DialogDescription>
-          </DialogHeader>
-          <ProfileBody {...rest} onClose={close} />
-        </DialogContent>
-      </Dialog>
-    );
-  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom">
-        <SheetHeader className="text-left pb-3">
+      <SheetContent side="bottom" className="sm:max-w-md">
+        <SheetHeader className="pb-1">
           <SheetTitle>Profile &amp; Settings</SheetTitle>
           <SheetDescription>
             Manage your avatar photo and match alert preferences.

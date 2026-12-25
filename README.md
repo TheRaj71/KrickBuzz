@@ -92,7 +92,21 @@ Designed with an **obsidian dark + Gemini blue (`#4285f4`)** visual system, **ze
 | AI Moderation Logs &amp; Appeals Queue | System Telemetry &amp; Source Distribution |
 | :---: | :---: |
 | ![Admin Moderation](docs/screenshots/admin-moderation.png) | ![Admin System Telemetry](docs/screenshots/admin-system.png) |
-| *Expandable Appeals Queue synced atomically with unbans, plus moderation logs displaying source (`J-Ai` / `G-Ai` / `Local Filter` / `Admin`), confidence score meter bar, `%`, and full reason.* | *Ranked horizontal viewer meters across all 8 match rooms alongside a Donut chart for cumulative moderation source distribution.* |
+| *Expandable Appeals Queue synced atomically with unbans, plus moderation logs displaying source (`J-Ai` / `G-Ai` / `Local Filter` / `Admin`), confidence score meter bar, `%`, and full reason.* | *Ranked horizontal viewer meters across all match rooms alongside a Donut chart for cumulative moderation source distribution, Chat Safety Outcomes bar, and live time-series trend panels.* |
+
+### Live Production Observability (Grafana Cloud &amp; Prometheus)
+
+Grafana Cloud scrapes `/metrics` from the live Render backend every 60 seconds using Bearer `METRICS_TOKEN`. View the live public dashboard: [Krikbuzz Live — Match, Moderation &amp; Platform Overview](https://cosmicgnocchi1055.grafana.net/public-dashboards/45218f0822b4432bbec61392aa38b47f).
+
+| Live Viewers &amp; Match Pulse | Chat &amp; Tiered Moderation |
+| :---: | :---: |
+| ![Grafana Live Viewers and Match Pulse](docs/screenshots/grafana-live-pulse.png) | ![Grafana Chat and Moderation](docs/screenshots/grafana-moderation.png) |
+| *Real-time viewer gauge, concurrent room counts, and cumulative balls bowled across active fixtures (`demo` &amp; `hyd-mum-ranji`).* | *Chat throughput by status, moderation decisions by tier (`J-Ai` / `G-Ai` / `Local Filter`), latency percentiles, and fallback rate.* |
+
+| API &amp; WebSocket Health | System &amp; Node.js Runtime |
+| :---: | :---: |
+| ![Grafana API and WebSocket Health](docs/screenshots/grafana-api-ws.png) | ![Grafana System Runtime](docs/screenshots/grafana-runtime.png) |
+| *HTTP request rate by status (`~0.25 req/s`, `p95 = 4.75 ms`), WS broadcast rate by message type, and connection outcomes.* | *Process resident memory (`97.4 MiB`), heap used (`37.8 MiB`), event-loop lag (`p99 = 10.7 ms`), and CPU usage (`~0.56%`).* |
 
 ---
 

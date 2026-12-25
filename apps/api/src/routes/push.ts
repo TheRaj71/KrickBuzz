@@ -1,9 +1,14 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { pushSubscribeSchema } from '@krikbuzz/shared';
 import { env } from '../env.js';
 import { optionalAuth } from '../auth/jwt.js';
-import { upsertPushSubscription } from '../db/queries.js';
+import { deletePushSubscription, upsertPushSubscription } from '../db/queries.js';
 import { isPushEnabled } from '../push/webPush.js';
+
+const pushUnsubscribeSchema = z.object({
+  endpoint: pushSubscribeSchema.shape.endpoint,
+});
 
 export async function pushRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/push/vapid-public-key', async () => {
@@ -27,5 +32,15 @@ export async function pushRoutes(app: FastifyInstance): Promise<void> {
     );
 
     return reply.code(201).send({ ok: true });
+  });
+
+  app.post('/api/push/unsubscribe', { preHandler: [optionalAuth] }, async (req, reply) => {
+    const parsed = pushUnsubscribeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Invalid push endpoint' });
+    }
+
+    const removed = await deletePushSubscription(parsed.data.endpoint);
+    return reply.code(200).send({ ok: true, removed });
   });
 }

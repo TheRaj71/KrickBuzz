@@ -1,7 +1,6 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import GlassSurface from '@/components/GlassSurface';
 import { cn } from '@/lib/utils';
 
 const Dialog = DialogPrimitive.Root;
@@ -17,7 +16,7 @@ const DialogOverlay = React.forwardRef<
     ref={ref}
     data-slot="dialog-overlay"
     className={cn(
-      'fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-black/60 backdrop-blur-[4px] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       className
     )}
     {...props}
@@ -36,44 +35,22 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       data-slot="dialog-content"
+      data-lenis-prevent
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 outline-none duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+        'fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-[24px] border border-white/[0.10] bg-[#0f131a]/94 p-6 text-neutral-100 shadow-2xl backdrop-blur-xl outline-none duration-150 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
         className
       )}
       {...props}
     >
-      <GlassSurface
-        width="100%"
-        height="auto"
-        borderRadius={28}
-        tint="#141923"
-        tintOpacity={0.28}
-        frost={12}
-        refraction={1}
-        depth={26}
-        dispersion={0.24}
-        saturation={1.3}
-        brightness={1.06}
-        shine={1.3}
-        shadow={0.65}
-        interactive={false}
-        followPointer
-        intro={false}
-        adaptive={false}
-        className="w-full"
-      >
-        <div className="relative grid w-full gap-4 p-6 text-neutral-100">
-          {children}
-          {showCloseButton && (
-            <DialogPrimitive.Close
-              aria-label="Close"
-              className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.08] text-neutral-300 transition-colors hover:border-white/30 hover:bg-white/[0.14] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </DialogPrimitive.Close>
-          )}
-        </div>
-      </GlassSurface>
+      {children}
+      {showCloseButton && (
+        <DialogPrimitive.Close
+          aria-label="Close"
+          className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.12] bg-white/[0.06] text-neutral-300 transition-colors hover:border-white/[0.24] hover:bg-white/[0.12] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4285f4]/60 cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </DialogPrimitive.Close>
+      )}
     </DialogPrimitive.Content>
   </DialogPortal>
 ));
@@ -83,7 +60,7 @@ function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex flex-col gap-1.5 text-left', className)}
+      className={cn('flex flex-col gap-1.5 pr-8 text-left', className)}
       {...props}
     />
   );

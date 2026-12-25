@@ -217,7 +217,7 @@ export function MatchControlsTab({
               </p>
               <span
                 className={cn(
-                  'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
+                  'shrink-0 whitespace-nowrap inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
                   statusLabel === 'Completed'
                     ? 'border-white/[0.14] bg-[#1c222b] text-zinc-300'
                     : statusLabel === 'Live'
@@ -281,7 +281,7 @@ export function MatchControlsTab({
             </div>
             <span
               className={cn(
-                'inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold',
+                'shrink-0 whitespace-nowrap inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold',
                 statusLabel === 'Completed'
                   ? 'border-white/[0.14] bg-[#1c222b] text-zinc-300'
                   : statusLabel === 'Live'
@@ -388,7 +388,7 @@ export function MatchControlsTab({
                       Live Chat Slow-Mode Cooldown
                     </h3>
                     {isCooldownDirty && (
-                      <span className="inline-flex items-center rounded-full border border-[#f59e0b]/45 bg-[#f59e0b]/14 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
+                      <span className="shrink-0 whitespace-nowrap inline-flex items-center rounded-full border border-[#f59e0b]/45 bg-[#f59e0b]/14 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
                         Unsaved change
                       </span>
                     )}

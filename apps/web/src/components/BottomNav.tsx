@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   ListOrdered,
   MessageSquare,
@@ -27,12 +28,26 @@ export function BottomNav({ active, isAdmin, onChange }: BottomNavProps) {
     ? [...CORE_ITEMS, { key: 'admin' as TabKey, label: 'Admin', icon: ShieldCheck }]
     : CORE_ITEMS;
 
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 390,
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const targetWidth = isAdmin ? 388 : 344;
+  const pillWidth = Math.max(264, Math.min(targetWidth, viewportWidth - 24));
+
   return (
     <nav
       aria-label="Primary mobile navigation"
       className="fixed bottom-0 inset-x-0 z-40 px-3 pb-3 pb-safe pointer-events-none lg:hidden"
     >
-      <div className="mx-auto flex w-full max-w-[366px] justify-center pointer-events-auto">
+      <div className="mx-auto flex w-full justify-center pointer-events-auto">
         <GlassGroup
           merge={16}
           frost={8}
@@ -48,7 +63,7 @@ export function BottomNav({ active, isAdmin, onChange }: BottomNavProps) {
         >
           {/* Main Liquid Glass Capsule Pill */}
           <GlassSurface
-            width={isAdmin ? 344 : 308}
+            width={pillWidth}
             height={58}
             borderRadius={29}
             tint="#1a202c"
@@ -58,7 +73,7 @@ export function BottomNav({ active, isAdmin, onChange }: BottomNavProps) {
             intro={false}
             className="shrink-0"
           >
-            <div className="flex h-full w-full items-center justify-between gap-0.5 px-2">
+            <div className="flex h-full w-full items-center justify-between gap-0.5 overflow-hidden rounded-[29px] px-2">
               {items.map((item) => {
                 const Icon = item.icon;
                 const isActive =
@@ -87,7 +102,7 @@ export function BottomNav({ active, isAdmin, onChange }: BottomNavProps) {
                         isActive ? 'text-[#4285f4]' : 'text-zinc-200',
                       )}
                     />
-                    <span className="truncate leading-none">{item.label}</span>
+                    <span className="max-w-full truncate leading-none">{item.label}</span>
                   </button>
                 );
               })}

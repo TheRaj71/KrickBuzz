@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
   ArrowLeft,
@@ -15,6 +16,7 @@ import {
   ShieldAlert,
   Sliders,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   AdminUserDTO,
@@ -26,8 +28,8 @@ import type {
 } from '@krikbuzz/shared';
 import { api, ApiError } from '@/lib/api';
 import { formatViewerCount, getMatchTeamDisplay } from '@/lib/formatters';
+import { usePrefersReducedMotion } from '@/lib/useMediaQuery';
 import { KrikbuzzLogo, MatchMindIcon } from '@/components/BrandIcons';
-import GlassSurface from '@/components/GlassSurface';
 import { UserAvatar } from '@/components/UserAvatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,12 +39,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import {
   Table,
   TableBody,
@@ -222,6 +218,7 @@ export function AdminPanel({
   const [section, setSection] = useState<AdminSection>('overview');
   const [collapsed, setCollapsed] = useState<boolean>(loadSidebarCollapsed);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [appeals, setAppeals] = useState<ChatAppealDTO[]>([]);
   const [bannedUsers, setBannedUsers] = useState<AdminUserDTO[]>([]);
   const [loadingModState, setLoadingModState] = useState(true);
@@ -232,13 +229,20 @@ export function AdminPanel({
     text: string;
   } | null>(null);
 
+  const shortcutHint = useMemo(() => {
+    if (typeof navigator === 'undefined') return 'Ctrl+B';
+    return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+      ? '⌘B'
+      : 'Ctrl+B';
+  }, []);
+
   useEffect(() => {
     setCooldownOverride(null);
   }, [matchId, chatCooldownSec]);
 
   const effectiveCooldown = cooldownOverride ?? chatCooldownSec;
 
-  const toggleCollapsed = () => {
+  const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
       const next = !prev;
       try {
@@ -248,7 +252,46 @@ export function AdminPanel({
       }
       return next;
     });
-  };
+  }, []);
+
+  // Cmd+B / Ctrl+B toggles desktop sidebar collapse
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.isContentEditable ||
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+            target.closest?.('input, textarea, select, [contenteditable="true"]'))
+        ) {
+          return;
+        }
+        e.preventDefault();
+        toggleCollapsed();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toggleCollapsed]);
+
+  // Escape closes mobile drawer and locks background scrolling while open
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileNavOpen]);
 
   const refreshModerationState = useCallback(async () => {
     setLoadingModState(true);
@@ -351,9 +394,17 @@ export function AdminPanel({
     ? `${scorecard.runs}/${scorecard.wickets} (${scorecard.overs})`
     : activeDisplay?.teamAScore ?? '—';
 
-  const renderNavContent = (isCompact: boolean, onItemClick?: () => void) => (
+  const branchSpring = prefersReducedMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 500, damping: 38, mass: 0.7 };
+
+  const renderNavContent = (
+    isCompact: boolean,
+    branchLayoutId: string,
+    onItemClick?: () => void,
+  ) => (
     <div className="flex h-full flex-col">
-      {/* Brand + Collapse Toggle */}
+      {/* Brand + Collapse / Close Toggle */}
       <div
         className={cn(
           'flex h-16 shrink-0 items-center border-b border-white/[0.08]',
@@ -371,13 +422,26 @@ export function AdminPanel({
             </div>
           </div>
         )}
-        {!onItemClick && (
+        {onItemClick ? (
+          <button
+            type="button"
+            onClick={onItemClick}
+            aria-label="Close admin menu"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white active:scale-95 transition cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
           <button
             type="button"
             onClick={toggleCollapsed}
             aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161b22] text-zinc-300 hover:border-white/[0.20] hover:text-white transition-colors cursor-pointer"
+            title={
+              isCompact
+                ? `Expand sidebar (${shortcutHint})`
+                : `Collapse sidebar (${shortcutHint})`
+            }
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161b22] text-zinc-300 hover:border-white/[0.20] hover:text-white active:scale-95 transition cursor-pointer"
           >
             {isCompact ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -388,76 +452,121 @@ export function AdminPanel({
         )}
       </div>
 
-      {/* Navigation Links */}
+      {/* Navigation Links — Branched-Menu Inspired Vertical Rail */}
       <nav
         data-lenis-prevent
         aria-label="Admin console navigation"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin px-2.5 py-4 space-y-1"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin px-2.5 py-4"
       >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = section === item.key;
-          const badgeCount =
-            item.key === 'moderation'
-              ? openAppealsCount
-              : item.key === 'users'
-                ? bannedUsers.length
-                : 0;
-          const badgeTone =
-            item.key === 'moderation'
-              ? 'bg-[#f59e0b]/20 text-[#fcd34d] border-[#f59e0b]/40'
-              : 'bg-[#ef4444]/18 text-[#fca5a5] border-[#ef4444]/40';
+        {!isCompact && (
+          <p className="mb-2 px-3 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Console
+          </p>
+        )}
+        <div className={cn('relative space-y-1', !isCompact && 'pl-3')}>
+          {!isCompact && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-2 left-[11px] top-2 w-px bg-white/[0.09]"
+            />
+          )}
 
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => {
-                setSection(item.key);
-                onItemClick?.();
-              }}
-              aria-current={active ? 'page' : undefined}
-              title={isCompact ? item.label : undefined}
-              className={cn(
-                'relative flex w-full items-center rounded-xl transition-colors cursor-pointer',
-                isCompact ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2.5 text-left',
-                active
-                  ? 'bg-[#4285f4]/16 text-white border border-[#4285f4]/35'
-                  : 'text-zinc-400 border border-transparent hover:bg-white/[0.05] hover:text-zinc-100',
-              )}
-            >
-              <Icon
-                className={cn(
-                  'h-4 w-4 shrink-0',
-                  active ? 'text-[#8ab4f8]' : 'text-zinc-400',
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.key;
+            const badgeCount =
+              item.key === 'moderation'
+                ? openAppealsCount
+                : item.key === 'users'
+                  ? bannedUsers.length
+                  : 0;
+            const badgeTone =
+              item.key === 'moderation'
+                ? 'bg-[#f59e0b]/20 text-[#fcd34d] border-[#f59e0b]/40'
+                : 'bg-[#ef4444]/18 text-[#fca5a5] border-[#ef4444]/40';
+
+            return (
+              <div key={item.key} className="relative flex items-center">
+                {/* Branch connector line on expanded menu */}
+                {!isCompact && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'pointer-events-none absolute -left-px top-1/2 h-px w-2.5 -translate-y-1/2 transition-colors duration-150',
+                      active ? 'bg-[#4285f4]/85' : 'bg-white/[0.09]',
+                    )}
+                  />
                 )}
-              />
-              {!isCompact && (
-                <span className="flex-1 truncate text-[13px] font-medium">
-                  {item.label}
-                </span>
-              )}
-              {!isCompact && badgeCount > 0 && (
-                <span
+
+                {/* Animated active branch marker */}
+                {active && (
+                  <motion.span
+                    layoutId={branchLayoutId}
+                    transition={branchSpring}
+                    aria-hidden="true"
+                    className={cn(
+                      'pointer-events-none absolute z-10 w-[2px] rounded-full bg-[#4285f4]',
+                      isCompact
+                        ? 'left-0 top-1.5 bottom-1.5'
+                        : '-left-[1.5px] top-1.5 bottom-1.5',
+                    )}
+                  />
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSection(item.key);
+                    onItemClick?.();
+                  }}
+                  aria-current={active ? 'page' : undefined}
+                  title={isCompact ? item.label : undefined}
                   className={cn(
-                    'rounded-full border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none',
-                    badgeTone,
+                    'group relative flex w-full items-center rounded-xl transition-colors duration-150 active:scale-[0.99] cursor-pointer',
+                    isCompact
+                      ? 'h-10 justify-center px-0'
+                      : 'ml-2 gap-2.5 px-2.5 py-2 text-left',
+                    active
+                      ? 'bg-[#4285f4]/14 text-white border border-[#4285f4]/30'
+                      : 'text-zinc-400 border border-transparent hover:bg-white/[0.05] hover:text-zinc-100',
                   )}
                 >
-                  {badgeCount}
-                </span>
-              )}
-              {isCompact && badgeCount > 0 && (
-                <span
-                  className={cn(
-                    'absolute right-1.5 top-1.5 h-2 w-2 rounded-full',
-                    item.key === 'moderation' ? 'bg-[#f59e0b]' : 'bg-[#ef4444]',
+                  <Icon
+                    className={cn(
+                      'h-4 w-4 shrink-0 transition-colors duration-150',
+                      active
+                        ? 'text-[#8ab4f8]'
+                        : 'text-zinc-400 group-hover:text-zinc-200',
+                    )}
+                  />
+                  {!isCompact && (
+                    <span className="flex-1 truncate text-[13px] font-medium">
+                      {item.label}
+                    </span>
                   )}
-                />
-              )}
-            </button>
-          );
-        })}
+                  {!isCompact && badgeCount > 0 && (
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full border px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none whitespace-nowrap',
+                        badgeTone,
+                      )}
+                    >
+                      {badgeCount}
+                    </span>
+                  )}
+                  {isCompact && badgeCount > 0 && (
+                    <span
+                      className={cn(
+                        'absolute right-1.5 top-1.5 h-2 w-2 rounded-full',
+                        item.key === 'moderation' ? 'bg-[#f59e0b]' : 'bg-[#ef4444]',
+                      )}
+                    />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Footer: Back to Live View + Admin Avatar */}
@@ -470,7 +579,7 @@ export function AdminPanel({
           }}
           title={isCompact ? 'Back to Live View' : undefined}
           className={cn(
-            'flex w-full items-center rounded-xl border border-white/[0.10] bg-[#161b22] text-zinc-100 hover:border-[#4285f4]/40 hover:bg-[#1c222b] transition-colors cursor-pointer',
+            'flex w-full items-center rounded-xl border border-white/[0.10] bg-[#161b22] text-zinc-100 hover:border-[#4285f4]/40 hover:bg-[#1c222b] active:scale-[0.98] transition cursor-pointer',
             isCompact ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2 text-[13px] font-medium',
           )}
         >
@@ -498,7 +607,7 @@ export function AdminPanel({
   );
 
   return (
-    <div className="min-h-dvh w-full bg-[#090b0f] text-zinc-100 flex">
+    <div className="min-h-dvh w-full overflow-x-clip bg-[#090b0f] text-zinc-100 flex">
       {/* Desktop Collapsible Left Sidebar */}
       <aside
         className={cn(
@@ -506,34 +615,62 @@ export function AdminPanel({
           collapsed ? 'w-[64px]' : 'w-[240px]',
         )}
       >
-        {renderNavContent(collapsed)}
+        {renderNavContent(collapsed, 'admin-nav-branch')}
       </aside>
 
-      {/* Mobile / Tablet Slide-over Sidebar */}
-      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="p-0 max-w-[280px]" showCloseButton={false}>
-          <SheetHeader className="sr-only">
-            <SheetTitle>Admin Console Navigation</SheetTitle>
-          </SheetHeader>
-          {renderNavContent(false, () => setMobileNavOpen(false))}
-        </SheetContent>
-      </Sheet>
+      {/* Mobile / Tablet Custom Fast Framer-Motion Drawer */}
+      <AnimatePresence>
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <motion.div
+              key="admin-drawer-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
+              onClick={() => setMobileNavOpen(false)}
+              aria-hidden="true"
+              className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+            />
+            <motion.aside
+              key="admin-drawer-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Admin Console Navigation"
+              data-lenis-prevent
+              initial={{ x: prefersReducedMotion ? 0 : -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: prefersReducedMotion ? 0 : -280 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0 }
+                  : { type: 'spring', stiffness: 460, damping: 38, mass: 0.85 }
+              }
+              className="fixed inset-y-0 left-0 z-10 flex w-[280px] max-w-[85vw] flex-col border-r border-white/[0.10] bg-[#0b0e13] shadow-2xl"
+            >
+              {renderNavContent(false, 'admin-mobile-nav-branch', () =>
+                setMobileNavOpen(false),
+              )}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Main Standalone Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Slim 1-Line Top Bar with Tasteful Liquid Glass Status Pill */}
-        <header className="sticky top-0 z-30 h-16 shrink-0 border-b border-white/[0.08] bg-[#0b0e13]/85 backdrop-blur-xl px-4 lg:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Slim 1-Line Top Bar */}
+        <header className="sticky top-0 z-30 h-16 shrink-0 border-b border-white/[0.08] bg-[#0b0e13]/92 backdrop-blur-md px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open admin menu"
-              className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.10] bg-[#161b22] text-zinc-200 hover:bg-[#1c222b] cursor-pointer"
+              className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-200 hover:text-white active:scale-95 transition cursor-pointer"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="truncate text-[15px] font-semibold tracking-tight text-white">
+              <h1 className="truncate text-[14px] sm:text-[15px] font-semibold tracking-tight text-white">
                 {activeNav.label}
               </h1>
               <p className="hidden sm:block truncate text-xs text-zinc-400">
@@ -542,51 +679,32 @@ export function AdminPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            {/* Liquid Glass Active Match Live Status Pill */}
-            <div className="hidden md:block w-[240px] shrink-0">
-              <GlassSurface
-                width="100%"
-                height={40}
-                borderRadius={20}
-                tint="#141923"
-                tintOpacity={0.2}
-                frost={8}
-                refraction={0.95}
-                depth={18}
-                dispersion={0.2}
-                saturation={1.25}
-                brightness={1.06}
-                shine={1.2}
-                shadow={0.45}
-                interactive={false}
-                intro={false}
-                adaptive={false}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {/* Fast Crisp Active Match Status Pill */}
+            <div className="hidden xl:flex h-10 shrink-0 items-center gap-3 rounded-full border border-white/[0.10] bg-[#141923] px-3.5 text-xs whitespace-nowrap">
+              <span
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1.5 font-semibold whitespace-nowrap',
+                  statusPillTextClass,
+                )}
               >
-                <div className="flex h-full w-full items-center justify-between gap-2 px-3.5 text-xs">
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1.5 font-semibold',
-                      statusPillTextClass,
-                    )}
-                  >
-                    <Radio className="h-3.5 w-3.5 shrink-0" />
-                    {statusPillLabel}
-                  </span>
-                  <span className="font-bold text-white tabular-nums">{statusScoreText}</span>
-                  <span className="inline-flex items-center gap-1 text-zinc-300 tabular-nums">
-                    <Eye className="h-3.5 w-3.5 text-zinc-400" />
-                    {formatViewerCount(activeViewers)}
-                  </span>
-                </div>
-              </GlassSurface>
+                <Radio className="h-3.5 w-3.5 shrink-0" />
+                {statusPillLabel}
+              </span>
+              <span className="shrink-0 font-bold text-white tabular-nums whitespace-nowrap">
+                {statusScoreText}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-zinc-300 tabular-nums whitespace-nowrap">
+                <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                {formatViewerCount(activeViewers)}
+              </span>
             </div>
 
             {/* Active Match Switcher Dropdown */}
-            <div className="w-[180px] sm:w-[220px]">
+            <div className="w-[126px] sm:w-[216px]">
               <Select value={matchId} onValueChange={onSelectMatch}>
-                <SelectTrigger aria-label="Switch active match">
-                  <SelectValue placeholder="Select match" />
+                <SelectTrigger aria-label="Switch active match" className="px-2.5 sm:px-3">
+                  <SelectValue placeholder="Match" />
                 </SelectTrigger>
                 <SelectContent>
                   {matches.map((m) => (
@@ -602,7 +720,7 @@ export function AdminPanel({
         </header>
 
         {/* Main Content Canvas */}
-        <main className="flex-1 w-full px-4 py-5 lg:px-6 lg:py-6">
+        <main className="flex-1 w-full min-w-0 px-3.5 py-4 pb-10 sm:px-4 sm:py-5 lg:px-6 lg:py-6">
           <div className="mx-auto max-w-[1380px] space-y-5">
             {section === 'overview' && (
               <div className="space-y-5">
@@ -701,17 +819,9 @@ export function AdminPanel({
                       No matches loaded yet.
                     </p>
                   ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="hover:bg-transparent">
-                          <TableHead className="min-w-[260px]">Match</TableHead>
-                          <TableHead className="w-[130px]">Status</TableHead>
-                          <TableHead className="w-[160px]">Score</TableHead>
-                          <TableHead className="text-right w-[110px]">Viewers</TableHead>
-                          <TableHead className="text-right w-[130px]">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
+                    <>
+                      {/* Mobile Stacked Match Cards */}
+                      <div className="md:hidden divide-y divide-white/[0.06]">
                         {matches.map((m) => {
                           const isCurrent = m.id === matchId;
                           const rowScorecard = isCurrent
@@ -720,6 +830,12 @@ export function AdminPanel({
                           const display = getMatchTeamDisplay(m, rowScorecard);
                           const status = getAdminMatchStatus(m, rowScorecard);
                           const viewers = viewerCountsByMatch[m.id] ?? m.viewerCount ?? 0;
+                          const scoreText =
+                            isCurrent && scorecard
+                              ? `${scorecard.runs}/${scorecard.wickets} (${scorecard.overs})`
+                              : display.teamAScore
+                                ? `${display.teamAScore} ${display.teamAOvers ?? ''}`.trim()
+                                : '—';
 
                           const openInMatchDeck = () => {
                             onSelectMatch(m.id);
@@ -727,7 +843,7 @@ export function AdminPanel({
                           };
 
                           return (
-                            <TableRow
+                            <div
                               key={m.id}
                               role="button"
                               tabIndex={0}
@@ -738,57 +854,46 @@ export function AdminPanel({
                                   openInMatchDeck();
                                 }
                               }}
-                              aria-label={`Open ${m.title} in Match Deck`}
                               className={cn(
-                                'cursor-pointer transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#4285f4]/60',
-                                isCurrent && 'bg-[#4285f4]/[0.08] hover:bg-[#4285f4]/[0.12]',
+                                'p-4 space-y-3 transition-colors active:bg-white/[0.05] cursor-pointer',
+                                isCurrent && 'border-l-2 border-l-[#4285f4] bg-[#4285f4]/[0.07]',
                               )}
                             >
-                              <TableCell
-                                className={cn(
-                                  isCurrent && 'border-l-2 border-l-[#4285f4]',
-                                )}
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-[13px] font-semibold text-white">
-                                    {m.title}
-                                  </span>
-                                  {isCurrent && (
-                                    <span className="rounded-md border border-[#4285f4]/40 bg-[#4285f4]/14 px-2 py-0.5 text-[11px] font-semibold text-[#8ab4f8]">
-                                      Active
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[13.5px] font-semibold text-white">
+                                      {m.title}
                                     </span>
-                                  )}
+                                    {isCurrent && (
+                                      <span className="rounded-md border border-[#4285f4]/40 bg-[#4285f4]/14 px-2 py-0.5 text-[11px] font-semibold text-[#8ab4f8] whitespace-nowrap">
+                                        Active
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-zinc-400">
+                                    {m.id} · {m.oversLimit} overs
+                                  </p>
                                 </div>
-                                <p className="mt-0.5 text-xs text-zinc-400">
-                                  {m.id} · {m.oversLimit} overs
-                                </p>
-                              </TableCell>
-                              <TableCell>
                                 <span
                                   className={cn(
-                                    'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold',
+                                    'inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
                                     status.badgeClass,
                                   )}
                                 >
                                   {status.label}
                                 </span>
-                              </TableCell>
-                              <TableCell className="text-[13px] font-medium text-zinc-100 tabular-nums">
-                                {isCurrent && scorecard
-                                  ? `${scorecard.runs}/${scorecard.wickets} (${scorecard.overs})`
-                                  : display.teamAScore
-                                    ? `${display.teamAScore} ${display.teamAOvers ?? ''}`.trim()
-                                    : '—'}
-                              </TableCell>
-                              <TableCell className="text-right text-[13px] text-zinc-200 tabular-nums">
-                                {formatViewerCount(viewers)}
-                              </TableCell>
-                              <TableCell
-                                className="text-right"
-                                onClick={(e) => e.stopPropagation()}
-                                onKeyDown={(e) => e.stopPropagation()}
-                              >
-                                {!status.isCompleted ? (
+                              </div>
+
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 text-xs tabular-nums">
+                                  <span className="font-semibold text-zinc-100">{scoreText}</span>
+                                  <span className="inline-flex items-center gap-1 text-zinc-400">
+                                    <Eye className="h-3.5 w-3.5" />
+                                    {formatViewerCount(viewers)}
+                                  </span>
+                                </div>
+                                {!status.isCompleted && (
                                   <Button
                                     type="button"
                                     variant="outline"
@@ -811,15 +916,136 @@ export function AdminPanel({
                                       </>
                                     )}
                                   </Button>
-                                ) : (
-                                  <span className="text-xs text-zinc-500">—</span>
                                 )}
-                              </TableCell>
-                            </TableRow>
+                              </div>
+                            </div>
                           );
                         })}
-                      </TableBody>
-                    </Table>
+                      </div>
+
+                      {/* Desktop / Tablet Table */}
+                      <div className="hidden md:block">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="min-w-[260px]">Match</TableHead>
+                              <TableHead className="w-[130px]">Status</TableHead>
+                              <TableHead className="w-[160px]">Score</TableHead>
+                              <TableHead className="text-right w-[110px]">Viewers</TableHead>
+                              <TableHead className="text-right w-[130px]">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {matches.map((m) => {
+                              const isCurrent = m.id === matchId;
+                              const rowScorecard = isCurrent
+                                ? scorecard ?? m.scorecard
+                                : m.scorecard;
+                              const display = getMatchTeamDisplay(m, rowScorecard);
+                              const status = getAdminMatchStatus(m, rowScorecard);
+                              const viewers = viewerCountsByMatch[m.id] ?? m.viewerCount ?? 0;
+
+                              const openInMatchDeck = () => {
+                                onSelectMatch(m.id);
+                                setSection('match');
+                              };
+
+                              return (
+                                <TableRow
+                                  key={m.id}
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={openInMatchDeck}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      openInMatchDeck();
+                                    }
+                                  }}
+                                  aria-label={`Open ${m.title} in Match Deck`}
+                                  className={cn(
+                                    'cursor-pointer transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#4285f4]/60',
+                                    isCurrent && 'bg-[#4285f4]/[0.08] hover:bg-[#4285f4]/[0.12]',
+                                  )}
+                                >
+                                  <TableCell
+                                    className={cn(
+                                      isCurrent && 'border-l-2 border-l-[#4285f4]',
+                                    )}
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-[13px] font-semibold text-white">
+                                        {m.title}
+                                      </span>
+                                      {isCurrent && (
+                                        <span className="rounded-md border border-[#4285f4]/40 bg-[#4285f4]/14 px-2 py-0.5 text-[11px] font-semibold text-[#8ab4f8] whitespace-nowrap">
+                                          Active
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-zinc-400">
+                                      {m.id} · {m.oversLimit} overs
+                                    </p>
+                                  </TableCell>
+                                  <TableCell>
+                                    <span
+                                      className={cn(
+                                        'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+                                        status.badgeClass,
+                                      )}
+                                    >
+                                      {status.label}
+                                    </span>
+                                  </TableCell>
+                                  <TableCell className="text-[13px] font-medium text-zinc-100 tabular-nums">
+                                    {isCurrent && scorecard
+                                      ? `${scorecard.runs}/${scorecard.wickets} (${scorecard.overs})`
+                                      : display.teamAScore
+                                        ? `${display.teamAScore} ${display.teamAOvers ?? ''}`.trim()
+                                        : '—'}
+                                  </TableCell>
+                                  <TableCell className="text-right text-[13px] text-zinc-200 tabular-nums">
+                                    {formatViewerCount(viewers)}
+                                  </TableCell>
+                                  <TableCell
+                                    className="text-right"
+                                    onClick={(e) => e.stopPropagation()}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                  >
+                                    {!status.isCompleted ? (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={busyMatchId === m.id}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleToggleMatchPause(m);
+                                        }}
+                                      >
+                                        {status.isPaused ? (
+                                          <>
+                                            <Play className="h-3.5 w-3.5 text-[#4285f4]" />
+                                            Resume
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Pause className="h-3.5 w-3.5 text-[#f59e0b]" />
+                                            Pause
+                                          </>
+                                        )}
+                                      </Button>
+                                    ) : (
+                                      <span className="text-xs text-zinc-500">—</span>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </>
                   )}
                 </section>
               </div>

@@ -6,6 +6,7 @@ import {
   Info,
   LineChart,
   ListOrdered,
+  LogIn,
   MessageSquare,
   Newspaper,
   Radio,
@@ -27,19 +28,28 @@ import {
   getNotificationPermission,
   loadNotificationPrefs,
   loadPromptDismissed,
+  loadSubscribedMatches,
   loadWicketAlertsPreference,
   saveNotificationPrefs,
   savePromptDismissed,
-  saveWicketAlertsPreference,
+  saveSubscribedMatches,
+  shouldNotifyForMatch,
   showLiveNotification,
   subscribeToWicketPush,
+  syncPushPauseStateToSW,
+  unsubscribeFromWicketPush,
   type NotificationPreferences,
 } from '@/lib/push';
-import { MatchMindIcon } from '@/components/BrandIcons';
+import { KrikbuzzLogo, MatchMindIcon } from '@/components/BrandIcons';
 import { DesktopGlassDock } from '@/components/DesktopGlassDock';
+import GlassSurface from '@/components/GlassSurface';
 import { NewsTab } from '@/components/NewsTab';
-import { NotificationSettingsModal } from '@/components/NotificationSettingsModal';
+import {
+  NotificationSettingsModal,
+  type NotificationMatchOption,
+} from '@/components/NotificationSettingsModal';
 import { ProfileSettingsModal } from '@/components/ProfileSettingsModal';
+import { UserAvatar } from '@/components/UserAvatar';
 import {
   getMatchTeamDisplay,
   type TabKey,
@@ -96,6 +106,9 @@ export default function App() {
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
     loadNotificationPrefs(),
   );
+  const [subscribedMatches, setSubscribedMatches] = useState<string[]>(() =>
+    loadSubscribedMatches('demo'),
+  );
   const [notifSettingsOpen, setNotifSettingsOpen] = useState(false);
   const [profileSettingsOpen, setProfileSettingsOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(() => loadPromptDismissed());
@@ -109,6 +122,21 @@ export default function App() {
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const lastSeenEventSeqRef = useRef<{ matchId: string; cycle: number; seq: number } | null>(null);
+  const pushEnabledRef = useRef<boolean>(pushEnabled);
+  const notifPrefsRef = useRef<NotificationPreferences>(notifPrefs);
+
+  useEffect(() => {
+    pushEnabledRef.current = pushEnabled;
+  }, [pushEnabled]);
+
+  useEffect(() => {
+    notifPrefsRef.current = notifPrefs;
+  }, [notifPrefs]);
+
+  // Keep Service Worker push filter strictly synced with master toggle, prefs, and subscribed matches
+  useEffect(() => {
+    void syncPushPauseStateToSW(pushEnabled, notifPrefs, subscribedMatches);
+  }, [pushEnabled, notifPrefs, subscribedMatches]);
 
   const [auth, setAuth] = useState<{ token: string; user: UserDTO } | null>(() =>
     loadStoredAuth<UserDTO>(),
@@ -146,7 +174,11 @@ export default function App() {
     currentUserId: auth?.user.id,
     onUserBanUpdated: handleWsBanUpdate,
     onMatchStarted: ({ matchId: startedId, title }) => {
-      if (pushEnabled && notifPrefs.newMatches) {
+      if (
+        pushEnabledRef.current === true &&
+        notifPrefsRef.current.newMatches &&
+        shouldNotifyForMatch(startedId)
+      ) {
         void showLiveNotification({
           title: 'Match Started Live',
           body: `${title} is now live — tap to follow ball by ball.`,
@@ -356,7 +388,12 @@ export default function App() {
         bowler: latest.bowler,
       });
 
-      if (pushEnabled && notifPrefs.wickets && stream.scorecard) {
+      if (
+        pushEnabledRef.current === true &&
+        notifPrefsRef.current.wickets &&
+        shouldNotifyForMatch(latest.matchId) &&
+        stream.scorecard
+      ) {
         void showLiveNotification({
           title: `WICKET! ${stream.scorecard.battingTeam} ${stream.scorecard.runs}/${stream.scorecard.wickets}`,
           body: `${dismissalText} b ${latest.bowler} — Over ${latest.overLabel}`,
@@ -373,7 +410,12 @@ export default function App() {
         bowler: latest.bowler,
         runs: 6,
       });
-      if (pushEnabled && notifPrefs.boundaries && stream.scorecard) {
+      if (
+        pushEnabledRef.current === true &&
+        notifPrefsRef.current.boundaries &&
+        shouldNotifyForMatch(latest.matchId) &&
+        stream.scorecard
+      ) {
         void showLiveNotification({
           title: `SIX! ${stream.scorecard.battingTeam} ${stream.scorecard.runs}/${stream.scorecard.wickets}`,
           body: `${latest.striker} launches ${latest.bowler} for six (${latest.overLabel}).`,
@@ -390,7 +432,12 @@ export default function App() {
         bowler: latest.bowler,
         runs: 4,
       });
-      if (pushEnabled && notifPrefs.boundaries && stream.scorecard) {
+      if (
+        pushEnabledRef.current === true &&
+        notifPrefsRef.current.boundaries &&
+        shouldNotifyForMatch(latest.matchId) &&
+        stream.scorecard
+      ) {
         void showLiveNotification({
           title: `FOUR! ${stream.scorecard.battingTeam} ${stream.scorecard.runs}/${stream.scorecard.wickets}`,
           body: `${latest.striker} finds the boundary off ${latest.bowler} (${latest.overLabel}).`,
@@ -407,7 +454,12 @@ export default function App() {
         batter: latest.striker,
         bowler: latest.bowler,
       });
-      if (pushEnabled && notifPrefs.otherAlerts && stream.scorecard) {
+      if (
+        pushEnabledRef.current === true &&
+        notifPrefsRef.current.otherAlerts &&
+        shouldNotifyForMatch(latest.matchId) &&
+        stream.scorecard
+      ) {
         void showLiveNotification({
           title: `FREE HIT — ${stream.scorecard.battingTeam}`,
           body: `No ball by ${latest.bowler} to ${latest.striker} (${latest.overLabel}).`,
@@ -422,7 +474,11 @@ export default function App() {
         title: 'INNINGS BREAK',
         subtitle: `Target ${(stream.scorecard.innings1?.runs ?? 0) + 1}`,
       });
-      if (pushEnabled && notifPrefs.milestones) {
+      if (
+        pushEnabledRef.current === true &&
+        notifPrefsRef.current.milestones &&
+        shouldNotifyForMatch(latest.matchId)
+      ) {
         void showLiveNotification({
           title: 'Innings Break',
           body: `${stream.scorecard.battingTeam} finished on ${stream.scorecard.runs}/${stream.scorecard.wickets}. Target ${(stream.scorecard.innings1?.runs ?? 0) + 1}.`,
@@ -446,15 +502,21 @@ export default function App() {
   const isUpcoming = fixtureState === 'upcoming';
 
   const handleToggleMasterPush = async () => {
-    if (pushEnabled) {
-      saveWicketAlertsPreference(false);
+    if (pushEnabledRef.current) {
+      pushEnabledRef.current = false;
       setPushEnabled(false);
-      showToast('Alerts paused');
+      try {
+        const res = await unsubscribeFromWicketPush(auth?.token);
+        showToast(res.message || 'Alerts paused');
+      } catch {
+        showToast('Alerts paused locally');
+      }
       return;
     }
     try {
       const res = await subscribeToWicketPush(auth?.token);
       if (res.ok) {
+        pushEnabledRef.current = true;
         setPushEnabled(true);
         setPromptDismissed(true);
       }
@@ -464,9 +526,120 @@ export default function App() {
     }
   };
 
+  const handleToggleMatchSubscription = useCallback(
+    (targetMatchId: string) => {
+      const allIds = matches.map((m) => m.id);
+      const isCurrentlyAll = notifPrefsRef.current.allMatches === true;
+      const baseSet = isCurrentlyAll ? allIds : subscribedMatches;
+      const wasOn = baseSet.includes(targetMatchId);
+      const nextIds = wasOn
+        ? baseSet.filter((id) => id !== targetMatchId)
+        : Array.from(new Set([...baseSet, targetMatchId]));
+
+      const nowAllOn = allIds.length > 0 && allIds.every((id) => nextIds.includes(id));
+
+      if (nowAllOn) {
+        saveSubscribedMatches([]);
+        setSubscribedMatches([]);
+        setNotifPrefs((prev) => {
+          const next = { ...prev, allMatches: true };
+          notifPrefsRef.current = next;
+          saveNotificationPrefs(next);
+          return next;
+        });
+      } else {
+        saveSubscribedMatches(nextIds);
+        setSubscribedMatches(nextIds);
+        setNotifPrefs((prev) => {
+          const next = { ...prev, allMatches: false };
+          notifPrefsRef.current = next;
+          saveNotificationPrefs(next);
+          return next;
+        });
+      }
+
+      const targetTitle = matches.find((m) => m.id === targetMatchId)?.title ?? 'this match';
+      showToast(
+        !wasOn
+          ? nowAllOn
+            ? 'All live matches subscribed'
+            : `Alerts on for ${targetTitle}`
+          : nextIds.length === 0
+            ? 'All match alerts muted'
+            : `Muted ${targetTitle}`,
+      );
+    },
+    [matches, subscribedMatches, showToast],
+  );
+
+  const handleToggleMatchAlert = async (targetMatchId: string, nextActive: boolean) => {
+    const targetTitle = matches.find((m) => m.id === targetMatchId)?.title ?? 'this match';
+    const allIds = matches.map((m) => m.id);
+    const isCurrentlyAll = notifPrefsRef.current.allMatches === true;
+    const baseSet = isCurrentlyAll ? allIds : subscribedMatches;
+
+    if (nextActive) {
+      if (!pushEnabledRef.current) {
+        try {
+          const res = await subscribeToWicketPush(auth?.token);
+          if (!res.ok) {
+            showToast(res.message);
+            return;
+          }
+          pushEnabledRef.current = true;
+          setPushEnabled(true);
+          setPromptDismissed(true);
+        } catch {
+          showToast('Failed to enable notifications.');
+          return;
+        }
+      }
+      const nextIds = Array.from(new Set([...baseSet, targetMatchId]));
+      const nowAllOn = allIds.length > 0 && allIds.every((id) => nextIds.includes(id));
+      if (nowAllOn) {
+        saveSubscribedMatches([]);
+        setSubscribedMatches([]);
+        setNotifPrefs((prev) => {
+          const next = { ...prev, allMatches: true };
+          notifPrefsRef.current = next;
+          saveNotificationPrefs(next);
+          return next;
+        });
+      } else {
+        saveSubscribedMatches(nextIds);
+        setSubscribedMatches(nextIds);
+        setNotifPrefs((prev) => {
+          const next = { ...prev, allMatches: false };
+          notifPrefsRef.current = next;
+          saveNotificationPrefs(next);
+          return next;
+        });
+      }
+      showToast(nowAllOn ? 'All live matches subscribed' : `Subscribed to ${targetTitle}`);
+      return;
+    }
+
+    const nextIds = baseSet.filter((id) => id !== targetMatchId);
+    saveSubscribedMatches(nextIds);
+    setSubscribedMatches(nextIds);
+    setNotifPrefs((prev) => {
+      const next = { ...prev, allMatches: false };
+      notifPrefsRef.current = next;
+      saveNotificationPrefs(next);
+      return next;
+    });
+    showToast(nextIds.length === 0 ? 'All match alerts muted' : `Muted ${targetTitle}`);
+  };
+
   const handleChangeNotifPref = (key: keyof NotificationPreferences, value: boolean) => {
+    if (key === 'allMatches') {
+      // Turning "All live matches" ON or OFF resets individual overrides so every row stays in sync
+      saveSubscribedMatches([]);
+      setSubscribedMatches([]);
+    }
     setNotifPrefs((prev) => {
       const next = { ...prev, [key]: value };
+      notifPrefsRef.current = next;
       saveNotificationPrefs(next);
       return next;
     });
@@ -478,9 +651,23 @@ export default function App() {
       body: 'Live Chrome & PWA notifications are working properly.',
       tag: `test-${Date.now()}`,
       matchId,
+      force: true,
     });
     showToast('Test notification sent');
   };
+
+  const notificationMatchOptions = useMemo<NotificationMatchOption[]>(
+    () =>
+      matches.map((m) => ({
+        id: m.id,
+        title: m.title,
+        codeLabel:
+          m.meta?.teamACode && m.meta?.teamBCode
+            ? `${m.meta.teamACode} vs ${m.meta.teamBCode}`
+            : undefined,
+      })),
+    [matches],
+  );
 
   const handleOpenNotifSettings = () => {
     setNotifSettingsOpen(true);
@@ -530,7 +717,7 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-white/[0.14] bg-[#161b22] px-4 py-2 text-xs font-medium text-white shadow-2xl whitespace-nowrap"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-fit max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/[0.14] bg-[#161b22]/95 backdrop-blur-md px-4 py-2 text-center text-xs font-medium leading-snug text-white shadow-2xl break-words"
           >
             {toast}
           </div>
@@ -554,6 +741,70 @@ export default function App() {
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
+        {/* Persistent Mobile / Tablet Pure Liquid Glass Top Bar (single glass shell, zero nested glass) */}
+        <header className="sticky top-0 z-30 lg:hidden px-2.5 pt-2 pb-1 pointer-events-none">
+          <div className="pointer-events-auto">
+            <GlassSurface
+              width="100%"
+              height={52}
+              borderRadius={26}
+              tint="#0f141e"
+              tintOpacity={0.12}
+              frost={6}
+              refraction={1.15}
+              depth={24}
+              zoom={1.03}
+              dispersion={0.32}
+              saturation={1.4}
+              brightness={1.1}
+              shine={1.45}
+              shadow={0.42}
+              interactive={false}
+              followPointer
+              intro={false}
+              adaptive={false}
+              className="w-full"
+            >
+              <div className="flex h-full w-full items-center justify-between gap-2 px-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <KrikbuzzLogo size={24} />
+                  <span className="truncate text-[13px] font-semibold tracking-tight text-white">
+                    Krikbuzz Live
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {auth?.user ? (
+                    <button
+                      type="button"
+                      onClick={() => setProfileSettingsOpen(true)}
+                      aria-label="Open profile and settings"
+                      title={auth.user.name}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full active:scale-95 transition cursor-pointer"
+                    >
+                      <UserAvatar
+                        name={auth.user.name}
+                        avatarUrl={auth.user.avatarUrl}
+                        role={auth.user.role}
+                        size="sm"
+                      />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAuthOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#090b0f] hover:bg-zinc-200 active:scale-95 transition cursor-pointer whitespace-nowrap"
+                    >
+                      <LogIn className="h-3 w-3" />
+                      Sign In
+                    </button>
+                  )}
+                </div>
+              </div>
+            </GlassSurface>
+          </div>
+        </header>
+
         {/* Top Horizontal Match Strip */}
         <MatchStrip
           matches={matches}
@@ -576,9 +827,10 @@ export default function App() {
                 status={stream.status}
                 lastSavedAt={stream.lastSavedAt}
                 lastBallFlash={stream.lastBallFlash}
-                user={auth?.user ?? null}
-                onOpenProfile={() => setProfileSettingsOpen(true)}
-                onOpenAuth={() => setAuthOpen(true)}
+                isMatchSubscribed={
+                  notifPrefs.allMatches === true || subscribedMatches.includes(matchId)
+                }
+                onToggleMatchAlert={(next) => void handleToggleMatchAlert(matchId, next)}
               />
 
               {stream.error && (
@@ -823,6 +1075,10 @@ export default function App() {
         onOpenChange={setNotifSettingsOpen}
         enabled={pushEnabled}
         prefs={notifPrefs}
+        matches={notificationMatchOptions}
+        activeMatchId={matchId}
+        subscribedMatches={subscribedMatches}
+        onToggleMatch={handleToggleMatchSubscription}
         onToggleMaster={() => void handleToggleMasterPush()}
         onChangePref={handleChangeNotifPref}
         onSendTest={handleSendTestAlert}
@@ -889,7 +1145,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-white/[0.14] bg-[#161b22] px-4 py-2 text-xs font-medium text-white shadow-2xl whitespace-nowrap"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-fit max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/[0.14] bg-[#161b22]/95 backdrop-blur-md px-4 py-2 text-center text-xs font-medium leading-snug text-white shadow-2xl break-words"
         >
           {toast}
         </div>

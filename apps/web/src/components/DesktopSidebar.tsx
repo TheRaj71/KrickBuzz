@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Activity,
   BarChart3,
@@ -19,6 +20,7 @@ import {
 import type { UserDTO } from '@krikbuzz/shared';
 import { KrikbuzzLogo, MatchMindIcon } from '@/components/BrandIcons';
 import { UserAvatar } from '@/components/UserAvatar';
+import { snappySpring } from '@/components/cricket/motion';
 import { cn } from '@/lib/utils';
 import type { TabKey } from '@/lib/formatters';
 
@@ -65,7 +67,12 @@ export function DesktopSidebar({
 }: DesktopSidebarProps) {
   const [collapsed, setCollapsed] = useState<boolean>(loadSidebarCollapsed);
 
-  const toggleCollapsed = () => {
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /mac/i.test(navigator.platform || navigator.userAgent);
+  const shortcutLabel = isMac ? '⌘B' : 'Ctrl+B';
+
+  const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
       const next = !prev;
       try {
@@ -75,16 +82,54 @@ export function DesktopSidebar({
       }
       return next;
     });
-  };
+  }, []);
+
+  // Cmd+B / Ctrl+B collapses/expands viewer sidebar (skip on admin tab and text inputs)
+  useEffect(() => {
+    if (activeTab === 'admin') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== 'b') return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName.toLowerCase();
+        if (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          target.isContentEditable ||
+          target.getAttribute('contenteditable') === 'true'
+        ) {
+          return;
+        }
+      }
+      e.preventDefault();
+      toggleCollapsed();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, toggleCollapsed]);
 
   const navItemClass = (active: boolean) =>
     cn(
-      'relative flex w-full items-center rounded-xl transition-colors cursor-pointer',
+      'group relative flex w-full items-center rounded-xl transition-colors cursor-pointer',
       collapsed ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2 text-left',
       active
-        ? 'bg-[#4285f4]/16 text-white border border-[#4285f4]/35'
+        ? 'bg-[#4285f4]/14 text-white border border-[#4285f4]/30'
         : 'text-zinc-400 border border-transparent hover:bg-white/[0.05] hover:text-zinc-100',
     );
+
+  const renderBranchMarker = () => (
+    <motion.span
+      layoutId="viewer-nav-branch"
+      transition={snappySpring}
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none absolute top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#4285f4]',
+        collapsed ? 'left-0' : '-left-[9px]',
+      )}
+    />
+  );
 
   return (
     <aside
@@ -119,7 +164,12 @@ export function DesktopSidebar({
           type="button"
           onClick={toggleCollapsed}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-keyshortcuts={isMac ? 'Meta+B' : 'Control+B'}
+          title={
+            collapsed
+              ? `Expand sidebar (${shortcutLabel})`
+              : `Collapse sidebar (${shortcutLabel})`
+          }
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161b22] text-zinc-300 hover:border-white/[0.20] hover:text-white transition-colors cursor-pointer"
         >
           {collapsed ? (
@@ -141,31 +191,39 @@ export function DesktopSidebar({
               Match
             </p>
           )}
-          {MATCH_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => onSelectTab(item.key)}
-                aria-current={active ? 'page' : undefined}
-                aria-label={item.label}
-                title={collapsed ? item.label : undefined}
-                className={navItemClass(active)}
-              >
-                <Icon
-                  className={cn(
-                    'h-4 w-4 shrink-0',
-                    active ? 'text-[#8ab4f8]' : 'text-zinc-400',
+          <div
+            className={cn(
+              'space-y-1',
+              !collapsed && 'ml-2 border-l border-white/[0.08] pl-2',
+            )}
+          >
+            {MATCH_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => onSelectTab(item.key)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={item.label}
+                  title={collapsed ? item.label : undefined}
+                  className={navItemClass(active)}
+                >
+                  {active && renderBranchMarker()}
+                  <Icon
+                    className={cn(
+                      'h-4 w-4 shrink-0 transition-colors',
+                      active ? 'text-[#8ab4f8]' : 'text-zinc-400 group-hover:text-zinc-200',
+                    )}
+                  />
+                  {!collapsed && (
+                    <span className="flex-1 truncate text-[13px] font-medium">{item.label}</span>
                   )}
-                />
-                {!collapsed && (
-                  <span className="flex-1 truncate text-[13px] font-medium">{item.label}</span>
-                )}
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
         <nav aria-label="App navigation" className="space-y-1 border-t border-white/[0.06] pt-3">
@@ -175,105 +233,123 @@ export function DesktopSidebar({
             </p>
           )}
 
-          <button
-            type="button"
-            onClick={() => onSelectTab('news')}
-            aria-current={activeTab === 'news' ? 'page' : undefined}
-            aria-label="Cricket News"
-            title={collapsed ? 'Cricket News' : undefined}
-            className={navItemClass(activeTab === 'news')}
-          >
-            <Newspaper
-              className={cn(
-                'h-4 w-4 shrink-0',
-                activeTab === 'news' ? 'text-[#8ab4f8]' : 'text-zinc-400',
-              )}
-            />
-            {!collapsed && (
-              <span className="flex-1 truncate text-[13px] font-medium">Cricket News</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('ask')}
-            aria-current={activeTab === 'ask' ? 'page' : undefined}
-            aria-label="Ask AI"
-            title={collapsed ? 'Ask AI' : undefined}
-            className={navItemClass(activeTab === 'ask')}
-          >
-            <MatchMindIcon
-              size={16}
-              className={activeTab === 'ask' ? 'text-[#8ab4f8]' : 'text-zinc-400'}
-            />
-            {!collapsed && (
-              <span className="flex-1 truncate text-[13px] font-medium">Ask AI</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenNotifications}
-            aria-label="Notifications"
-            title={
-              collapsed
-                ? `Notifications (${notificationsEnabled ? 'On' : 'Off'})`
-                : undefined
-            }
+          <div
             className={cn(
-              'relative flex w-full items-center rounded-xl border border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 transition-colors cursor-pointer',
-              collapsed ? 'h-10 justify-center px-0' : 'justify-between gap-2 px-3 py-2',
+              'space-y-1',
+              !collapsed && 'ml-2 border-l border-white/[0.08] pl-2',
             )}
           >
-            <span className="flex items-center gap-2.5 min-w-0">
-              <Bell
+            <button
+              type="button"
+              onClick={() => onSelectTab('news')}
+              aria-current={activeTab === 'news' ? 'page' : undefined}
+              aria-label="Cricket News"
+              title={collapsed ? 'Cricket News' : undefined}
+              className={navItemClass(activeTab === 'news')}
+            >
+              {activeTab === 'news' && renderBranchMarker()}
+              <Newspaper
                 className={cn(
-                  'h-4 w-4 shrink-0',
-                  notificationsEnabled ? 'text-[#4285f4]' : 'text-zinc-400',
+                  'h-4 w-4 shrink-0 transition-colors',
+                  activeTab === 'news'
+                    ? 'text-[#8ab4f8]'
+                    : 'text-zinc-400 group-hover:text-zinc-200',
                 )}
               />
               {!collapsed && (
-                <span className="truncate text-[13px] font-medium">Notifications</span>
-              )}
-            </span>
-            {!collapsed && (
-              <span
-                className={cn(
-                  'rounded-full border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide leading-none',
-                  notificationsEnabled
-                    ? 'border-[#4285f4]/35 bg-[#4285f4]/15 text-[#8ab4f8]'
-                    : 'border-white/[0.10] bg-white/[0.04] text-zinc-500',
-                )}
-              >
-                {notificationsEnabled ? 'On' : 'Off'}
-              </span>
-            )}
-            {collapsed && notificationsEnabled && (
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#4285f4]" />
-            )}
-          </button>
-
-          {user?.role === 'admin' && (
-            <button
-              type="button"
-              onClick={() => onSelectTab('admin')}
-              aria-current={activeTab === 'admin' ? 'page' : undefined}
-              aria-label="Admin Console"
-              title={collapsed ? 'Admin Console' : undefined}
-              className={cn(
-                'relative flex w-full items-center rounded-xl transition-colors cursor-pointer',
-                collapsed ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2 text-left',
-                activeTab === 'admin'
-                  ? 'bg-[#f59e0b]/18 text-[#fcd34d] border border-[#f59e0b]/40'
-                  : 'text-[#f59e0b]/90 border border-transparent hover:bg-[#f59e0b]/10',
-              )}
-            >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              {!collapsed && (
-                <span className="flex-1 truncate text-[13px] font-medium">Admin Console</span>
+                <span className="flex-1 truncate text-[13px] font-medium">Cricket News</span>
               )}
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={() => onSelectTab('ask')}
+              aria-current={activeTab === 'ask' ? 'page' : undefined}
+              aria-label="Ask AI"
+              title={collapsed ? 'Ask AI' : undefined}
+              className={navItemClass(activeTab === 'ask')}
+            >
+              {activeTab === 'ask' && renderBranchMarker()}
+              <MatchMindIcon
+                size={16}
+                className={cn(
+                  'transition-colors',
+                  activeTab === 'ask'
+                    ? 'text-[#8ab4f8]'
+                    : 'text-zinc-400 group-hover:text-zinc-200',
+                )}
+              />
+              {!collapsed && (
+                <span className="flex-1 truncate text-[13px] font-medium">Ask AI</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label="Notifications"
+              title={
+                collapsed
+                  ? `Notifications (${notificationsEnabled ? 'On' : 'Off'})`
+                  : undefined
+              }
+              className={cn(
+                'group relative flex w-full items-center rounded-xl border border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 transition-colors cursor-pointer',
+                collapsed ? 'h-10 justify-center px-0' : 'justify-between gap-2 px-3 py-2',
+              )}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Bell
+                  className={cn(
+                    'h-4 w-4 shrink-0 transition-colors',
+                    notificationsEnabled
+                      ? 'text-[#4285f4]'
+                      : 'text-zinc-400 group-hover:text-zinc-200',
+                  )}
+                />
+                {!collapsed && (
+                  <span className="truncate text-[13px] font-medium">Notifications</span>
+                )}
+              </span>
+              {!collapsed && (
+                <span
+                  className={cn(
+                    'rounded-full border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide leading-none',
+                    notificationsEnabled
+                      ? 'border-[#4285f4]/35 bg-[#4285f4]/15 text-[#8ab4f8]'
+                      : 'border-white/[0.10] bg-white/[0.04] text-zinc-500',
+                  )}
+                >
+                  {notificationsEnabled ? 'On' : 'Off'}
+                </span>
+              )}
+              {collapsed && notificationsEnabled && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#4285f4]" />
+              )}
+            </button>
+
+            {user?.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => onSelectTab('admin')}
+                aria-current={activeTab === 'admin' ? 'page' : undefined}
+                aria-label="Admin Console"
+                title={collapsed ? 'Admin Console' : undefined}
+                className={cn(
+                  'relative flex w-full items-center rounded-xl transition-colors cursor-pointer',
+                  collapsed ? 'h-10 justify-center px-0' : 'gap-2.5 px-3 py-2 text-left',
+                  activeTab === 'admin'
+                    ? 'bg-[#f59e0b]/18 text-[#fcd34d] border border-[#f59e0b]/40'
+                    : 'text-[#f59e0b]/90 border border-transparent hover:bg-[#f59e0b]/10',
+                )}
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                {!collapsed && (
+                  <span className="flex-1 truncate text-[13px] font-medium">Admin Console</span>
+                )}
+              </button>
+            )}
+          </div>
         </nav>
       </div>
 

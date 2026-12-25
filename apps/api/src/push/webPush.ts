@@ -30,6 +30,7 @@ export async function sendWicketPushNotifications(
       title: `WICKET! ${scorecard.battingTeam} ${scorecard.runs}/${scorecard.wickets}`,
       body: `${ball.dismissedBatter ?? ball.striker} out (${ball.wicketKind ?? 'wicket'}) b ${ball.bowler} — Over ${ball.overLabel}`,
       matchId: ball.matchId,
+      kind: 'wickets',
       seq: ball.seq,
       tag: `wicket-${ball.matchId}-${ball.cycle}-${ball.seq}`,
     });
@@ -49,7 +50,9 @@ export async function sendWicketPushNotifications(
           const status = (err as { statusCode?: number }).statusCode;
           // Auto-clean expired/unsubscribed endpoints
           if (status === 404 || status === 410) {
-            await deletePushSubscription(sub.endpoint);
+            await deletePushSubscription(sub.endpoint).catch((delErr) => {
+              console.error('[web-push] failed to prune stale subscription:', delErr);
+            });
           }
         }
       }),

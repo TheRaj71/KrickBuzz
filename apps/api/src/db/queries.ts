@@ -820,8 +820,9 @@ export async function getAllPushSubscriptions(): Promise<
   return res.rows;
 }
 
-export async function deletePushSubscription(endpoint: string): Promise<void> {
-  await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+export async function deletePushSubscription(endpoint: string): Promise<number> {
+  const res = await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+  return res.rowCount ?? 0;
 }
 
 export async function setMatchPaused(matchId: string, isPaused: boolean): Promise<void> {

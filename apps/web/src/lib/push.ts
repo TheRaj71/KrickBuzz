@@ -3,6 +3,10 @@ import { api } from './api';
 const PREF_KEY = 'krikbuzz:wicket_alerts_enabled';
 const GRANULAR_PREFS_KEY = 'krikbuzz:notification_prefs_v1';
 const PROMPT_DISMISSED_KEY = 'krikbuzz:notification_prompt_dismissed';
+const SUBSCRIBED_MATCHES_KEY = 'krikbuzz:subscribed_matches_v1';
+const PUSH_STATE_CACHE = 'krikbuzz-push-state-v1';
+const PUSH_STATE_KEY = '/__krikbuzz_push_state__';
+
 const seenNotificationTags = new Set<string>();
 
 export interface NotificationPreferences {
@@ -12,6 +16,7 @@ export interface NotificationPreferences {
   milestones: boolean;
   otherAlerts: boolean;
   eventPopups: boolean;
+  allMatches?: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
@@ -21,6 +26,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
   milestones: true,
   otherAlerts: false,
   eventPopups: true,
+  allMatches: false,
 };
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -76,7 +82,6 @@ export function loadWicketAlertsPreference(): boolean {
     return (
       isBrowserPushSupported() &&
       Notification.permission === 'granted' &&
-      localStorage.getItem(PREF_KEY) !== 'false' &&
       localStorage.getItem(PREF_KEY) === 'true'
     );
   } catch {
@@ -92,6 +97,44 @@ export function saveWicketAlertsPreference(enabled: boolean): void {
   }
 }
 
+export async function syncPushPauseStateToSW(
+  enabled: boolean,
+  prefsOverride?: NotificationPreferences,
+  subscribedOverride?: string[],
+): Promise<void> {
+  const payload = {
+    enabled,
+    prefs: prefsOverride ?? loadNotificationPrefs(),
+    subscribedMatches: subscribedOverride ?? loadSubscribedMatches('demo'),
+    updatedAt: Date.now(),
+  };
+
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      const cache = await caches.open(PUSH_STATE_CACHE);
+      await cache.put(
+        PUSH_STATE_KEY,
+        new Response(JSON.stringify(payload), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
+  } catch {
+    // ignore Cache API errors
+  }
+
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.controller?.postMessage({
+        type: 'PUSH_PAUSE_STATE',
+        ...payload,
+      });
+    }
+  } catch {
+    // ignore postMessage errors
+  }
+}
+
 export function loadNotificationPrefs(): NotificationPreferences {
   try {
     const raw = localStorage.getItem(GRANULAR_PREFS_KEY);
@@ -104,6 +147,7 @@ export function loadNotificationPrefs(): NotificationPreferences {
       milestones: typeof parsed.milestones === 'boolean' ? parsed.milestones : DEFAULT_NOTIFICATION_PREFS.milestones,
       otherAlerts: typeof parsed.otherAlerts === 'boolean' ? parsed.otherAlerts : DEFAULT_NOTIFICATION_PREFS.otherAlerts,
       eventPopups: typeof parsed.eventPopups === 'boolean' ? parsed.eventPopups : DEFAULT_NOTIFICATION_PREFS.eventPopups,
+      allMatches: typeof parsed.allMatches === 'boolean' ? parsed.allMatches : DEFAULT_NOTIFICATION_PREFS.allMatches,
     };
   } catch {
     return DEFAULT_NOTIFICATION_PREFS;
@@ -134,28 +178,104 @@ export function savePromptDismissed(dismissed: boolean): void {
   }
 }
 
+export function loadSubscribedMatches(defaultMatchId = 'demo'): string[] {
+  try {
+    const raw = localStorage.getItem(SUBSCRIBED_MATCHES_KEY);
+    if (raw === null) {
+      const initial = defaultMatchId ? [defaultMatchId] : [];
+      saveSubscribedMatches(initial);
+      return initial;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return defaultMatchId ? [defaultMatchId] : [];
+    const unique = new Set<string>();
+    for (const item of parsed) {
+      if (typeof item === 'string' && item.trim().length > 0) {
+        unique.add(item.trim());
+      }
+    }
+    return Array.from(unique);
+  } catch {
+    return defaultMatchId ? [defaultMatchId] : [];
+  }
+}
+
+export function saveSubscribedMatches(ids: string[]): void {
+  try {
+    const unique = Array.from(
+      new Set(ids.filter((id) => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim())),
+    );
+    localStorage.setItem(SUBSCRIBED_MATCHES_KEY, JSON.stringify(unique));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isMatchSubscribed(matchId: string): boolean {
+  if (!matchId) return false;
+  return loadSubscribedMatches().includes(matchId);
+}
+
+export function toggleMatchSubscription(matchId: string): string[] {
+  const current = loadSubscribedMatches();
+  const next = current.includes(matchId)
+    ? current.filter((id) => id !== matchId)
+    : [...current, matchId];
+  saveSubscribedMatches(next);
+  return next;
+}
+
+/**
+ * Determines whether alerts should fire for a given matchId.
+ * - If `prefs.allMatches === true`, alerts fire for every match.
+ * - Otherwise, alerts fire only for matches explicitly in `subscribedMatches` (defaults to `['demo']`).
+ */
+export function shouldNotifyForMatch(matchId?: string): boolean {
+  if (!matchId) return true;
+  const prefs = loadNotificationPrefs();
+  if (prefs.allMatches === true) {
+    return true;
+  }
+  const subscribed = loadSubscribedMatches();
+  return subscribed.includes(matchId);
+}
+
 /**
  * Shows a live OS notification (works in Chrome even when the tab is open in the background
  * while working in another tab/window, and in installed PWAs). Deduplicated by tag so
  * Web Push (Service Worker) + WebSocket foreground alerts never double-notify.
+ * Respects master pause gate unless `force: true` (for explicit Test button).
  */
 export async function showLiveNotification(opts: {
   title: string;
   body: string;
   tag: string;
   matchId?: string;
+  force?: boolean;
 }): Promise<boolean> {
   if (!isBrowserPushSupported() || Notification.permission !== 'granted') {
     return false;
   }
-  if (seenNotificationTags.has(opts.tag)) return false;
-  seenNotificationTags.add(opts.tag);
-  if (seenNotificationTags.size > 120) {
-    const first = seenNotificationTags.values().next().value;
-    if (first) seenNotificationTags.delete(first);
+
+  if (!opts.force) {
+    try {
+      if (localStorage.getItem(PREF_KEY) !== 'true') {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+
+    if (seenNotificationTags.has(opts.tag)) return false;
+    seenNotificationTags.add(opts.tag);
+    if (seenNotificationTags.size > 120) {
+      const first = seenNotificationTags.values().next().value;
+      if (first) seenNotificationTags.delete(first);
+    }
   }
 
-  const icon = '/icon.svg';
+  const icon = '/icon-192.png';
+  const badge = '/favicon-32.png';
   const url = opts.matchId ? `/?matchId=${encodeURIComponent(opts.matchId)}` : '/';
 
   if ('serviceWorker' in navigator) {
@@ -165,7 +285,7 @@ export async function showLiveNotification(opts: {
         await reg.showNotification(opts.title, {
           body: opts.body,
           icon,
-          badge: icon,
+          badge,
           tag: opts.tag,
           data: { url },
         });
@@ -212,6 +332,7 @@ export async function subscribeToWicketPush(token?: string | null): Promise<{
 
   if (permission !== 'granted') {
     saveWicketAlertsPreference(false);
+    void syncPushPauseStateToSW(false);
     return {
       ok: false,
       mode: 'none',
@@ -224,6 +345,7 @@ export async function subscribeToWicketPush(token?: string | null): Promise<{
 
   saveWicketAlertsPreference(true);
   savePromptDismissed(true);
+  await syncPushPauseStateToSW(true);
 
   let mode: 'push' | 'tab' = 'tab';
 
@@ -265,5 +387,47 @@ export async function subscribeToWicketPush(token?: string | null): Promise<{
       mode === 'push'
         ? 'Wicket push & tab alerts enabled!'
         : 'Live open-tab alerts enabled!',
+  };
+}
+
+export async function unsubscribeFromWicketPush(token?: string | null): Promise<{
+  ok: boolean;
+  removed: number;
+  message: string;
+}> {
+  saveWicketAlertsPreference(false);
+  await syncPushPauseStateToSW(false);
+
+  let removed = 0;
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
+    try {
+      const reg = await withTimeout(navigator.serviceWorker.ready, 2500);
+      if (reg) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const endpoint = sub.endpoint;
+          try {
+            await sub.unsubscribe();
+          } catch {
+            // continue to notify backend even if browser unsubscribe already cleared
+          }
+          try {
+            const res = await api.unsubscribePush(endpoint, token);
+            removed = typeof res?.removed === 'number' ? res.removed : 0;
+          } catch {
+            // ignore network failure while local + SW pause remain enforced
+          }
+        }
+      }
+    } catch {
+      // ignore SW errors
+    }
+  }
+
+  return {
+    ok: true,
+    removed,
+    message: 'Notifications paused.',
   };
 }
