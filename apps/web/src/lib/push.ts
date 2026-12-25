@@ -1,9 +1,9 @@
 import { api } from './api';
 
 const PREF_KEY = 'krikbuzz:wicket_alerts_enabled';
-const GRANULAR_PREFS_KEY = 'krikbuzz:notification_prefs_v1';
+const GRANULAR_PREFS_KEY = 'krikbuzz:notification_prefs_v2';
 const PROMPT_DISMISSED_KEY = 'krikbuzz:notification_prompt_dismissed';
-const SUBSCRIBED_MATCHES_KEY = 'krikbuzz:subscribed_matches_v1';
+const SUBSCRIBED_MATCHES_KEY = 'krikbuzz:subscribed_matches_v2';
 const PUSH_STATE_CACHE = 'krikbuzz-push-state-v1';
 const PUSH_STATE_KEY = '/__krikbuzz_push_state__';
 
@@ -125,10 +125,14 @@ export async function syncPushPauseStateToSW(
 
   try {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.controller?.postMessage({
-        type: 'PUSH_PAUSE_STATE',
-        ...payload,
-      });
+      const msg = { type: 'PUSH_PAUSE_STATE', ...payload };
+      navigator.serviceWorker.controller?.postMessage(msg);
+      void navigator.serviceWorker.ready
+        .then((reg) => {
+          reg.active?.postMessage(msg);
+          reg.waiting?.postMessage(msg);
+        })
+        .catch(() => {});
     }
   } catch {
     // ignore postMessage errors

@@ -10,6 +10,14 @@ declare const self: ServiceWorkerGlobalScope & {
 const PUSH_STATE_CACHE = 'krikbuzz-push-state-v1';
 const PUSH_STATE_KEY = '/__krikbuzz_push_state__';
 
+self.addEventListener('install', () => {
+  void self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 precacheAndRoute(self.__WB_MANIFEST ?? []);
 cleanupOutdatedCaches();
 
@@ -99,11 +107,11 @@ self.addEventListener('push', (event) => {
         if (state?.enabled === false) {
           return;
         }
-        // 2. Per-match subscription filter (stops wickets from OTHER matches!)
-        if (data.matchId && state) {
-          const allMatchesOn = state.prefs?.allMatches === true;
+        // 2. Per-match subscription filter (fail-safe default: ['demo'] only)
+        if (data.matchId) {
+          const allMatchesOn = state?.prefs?.allMatches === true;
           if (!allMatchesOn) {
-            const allowedMatches = Array.isArray(state.subscribedMatches)
+            const allowedMatches = Array.isArray(state?.subscribedMatches)
               ? state.subscribedMatches
               : ['demo'];
             if (!allowedMatches.includes(data.matchId)) {
