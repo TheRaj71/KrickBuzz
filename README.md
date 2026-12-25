@@ -256,13 +256,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  P["POST /api/matches/:id/predictions\n{ innings, over, bucket }"] --> LCK{"Has over started?"}
+  P["POST /api/matches/:id/predictions\n(innings, over, bucket)"] --> LCK{"Has over started?"}
   LCK -- Yes --> REJ["HTTP 409 · Prediction Locked"]
   LCK -- No --> UNQ{"UNIQUE constraint\n(match, cycle, user, inn, over)"}
   UNQ -- Duplicate --> DUP["HTTP 409 · Already Predicted"]
   UNQ -- Valid --> SAV["Insert Pending Prediction"]
-  SAV --> END["Final Legal Ball of Over"]
-  END --> SCR{"Compare Actual Runs vs Bucket"}
+  SAV --> FIN["Final Legal Ball of Over"]
+  FIN --> SCR{"Compare Actual Runs vs Bucket"}
   SCR -- Exact --> P10["+10 Points"]
   SCR -- Adjacent --> P3["+3 Points"]
   SCR -- Miss --> P0["0 Points"]
@@ -307,7 +307,7 @@ erDiagram
     int cycle
     int seq
     int innings
-    int over
+    int over_num
     int total_runs
     boolean is_wicket
     text commentary
@@ -317,7 +317,7 @@ erDiagram
     uuid user_id FK
     text match_id FK
     int innings
-    int over
+    int over_num
     text bucket
     int points_awarded
   }
@@ -325,7 +325,7 @@ erDiagram
     uuid id PK
     uuid user_id FK
     text match_id FK
-    text text
+    text message_text
     boolean is_deleted
   }
   CHAT_APPEALS {
@@ -343,6 +343,11 @@ erDiagram
     float confidence
     text reason
     text action
+  }
+  PUSH_SUBSCRIPTIONS {
+    uuid id PK
+    uuid user_id FK
+    text endpoint UK
   }
 ```
 
