@@ -32,7 +32,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Total active WebSocket viewer connections across all API instances and matches.",
       "fieldConfig": {
         "defaults": {
@@ -66,7 +66,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum(krikbuzz_ws_connections_active)",
           "legendFormat": "Live Viewers",
@@ -78,7 +78,7 @@
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Current number of chat-banned user accounts.",
       "fieldConfig": {
         "defaults": {
@@ -113,7 +113,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "max(krikbuzz_chat_banned_users_total)",
           "legendFormat": "Banned Users",
@@ -125,7 +125,7 @@
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Cluster-aware live viewer count gauge per match.",
       "fieldConfig": {
         "defaults": {
@@ -163,7 +163,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "max by (match_id) (krikbuzz_live_viewers)",
           "legendFormat": "{{match_id}}",
@@ -175,7 +175,7 @@
       "type": "bargauge"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Real-time connected WebSocket viewers per match over time.",
       "fieldConfig": {
         "defaults": {
@@ -221,7 +221,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (match_id) (krikbuzz_ws_connections_active)",
           "legendFormat": "{{match_id}}",
@@ -233,7 +233,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Cumulative balls bowled per match.",
       "fieldConfig": {
         "defaults": {
@@ -279,7 +279,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (match_id) (krikbuzz_balls_bowled_total)",
           "legendFormat": "{{match_id}}",
@@ -299,7 +299,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Chat message rate per second grouped by status (allowed, blocked, rate_limited, banned).",
       "fieldConfig": {
         "defaults": {
@@ -344,7 +344,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (status) (rate(krikbuzz_chat_messages_total[5m]))",
           "legendFormat": "{{status}}",
@@ -356,7 +356,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Cumulative moderation decisions split by tier (prefilter, jev, gemini_fallback, admin) and outcome.",
       "fieldConfig": {
         "defaults": {
@@ -402,7 +402,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (tier, outcome) (krikbuzz_moderation_decisions_total)",
           "legendFormat": "{{tier}} / {{outcome}}",
@@ -414,7 +414,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "95th percentile moderation evaluation latency per tier.",
       "fieldConfig": {
         "defaults": {
@@ -459,7 +459,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (le, tier) (rate(krikbuzz_moderation_duration_seconds_bucket[5m])))",
           "legendFormat": "p95 {{tier}}",
@@ -471,7 +471,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Median (p50) and 95th percentile (p95) moderation confidence scores by tier.",
       "fieldConfig": {
         "defaults": {
@@ -517,7 +517,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "histogram_quantile(0.5, sum by (le, tier) (rate(krikbuzz_moderation_confidence_bucket[5m])))",
           "legendFormat": "p50 {{tier}}",
@@ -525,7 +525,7 @@
           "refId": "A"
         },
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (le, tier) (rate(krikbuzz_moderation_confidence_bucket[5m])))",
           "legendFormat": "p95 {{tier}}",
@@ -537,7 +537,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Rate of Jev AI failures falling back to Google Gemini, grouped by failure reason.",
       "fieldConfig": {
         "defaults": {
@@ -582,7 +582,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (reason) (rate(krikbuzz_jev_fallback_total[5m]))",
           "legendFormat": "{{reason}}",
@@ -602,7 +602,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "HTTP requests per second across API routes grouped by HTTP status code.",
       "fieldConfig": {
         "defaults": {
@@ -647,7 +647,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (status_code) (rate(krikbuzz_http_requests_total[5m]))",
           "legendFormat": "HTTP {{status_code}}",
@@ -659,7 +659,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "95th percentile HTTP request duration across all API endpoints.",
       "fieldConfig": {
         "defaults": {
@@ -708,7 +708,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (le) (rate(krikbuzz_http_request_duration_seconds_bucket[5m])))",
           "legendFormat": "HTTP p95",
@@ -720,7 +720,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "WebSocket outbound messages per second grouped by event type (ball, chat, viewer_count, etc.).",
       "fieldConfig": {
         "defaults": {
@@ -765,7 +765,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (type) (rate(krikbuzz_ws_messages_sent_total[5m]))",
           "legendFormat": "{{type}}",
@@ -777,7 +777,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "WebSocket connection rate grouped by lifecycle outcome (connected, disconnected, rejected).",
       "fieldConfig": {
         "defaults": {
@@ -822,7 +822,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "sum by (outcome) (rate(krikbuzz_ws_connections_total[5m]))",
           "legendFormat": "{{outcome}}",
@@ -842,7 +842,7 @@
       "type": "row"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Resident Set Size (RSS) memory per API instance.",
       "fieldConfig": {
         "defaults": {
@@ -887,7 +887,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "krikbuzz_process_resident_memory_bytes",
           "legendFormat": "{{instance}}",
@@ -899,7 +899,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "Node.js V8 heap memory currently used per API instance.",
       "fieldConfig": {
         "defaults": {
@@ -944,7 +944,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "krikbuzz_nodejs_heap_size_used_bytes",
           "legendFormat": "{{instance}}",
@@ -956,7 +956,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "99th percentile Node.js event loop lag in seconds.",
       "fieldConfig": {
         "defaults": {
@@ -1005,7 +1005,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "krikbuzz_nodejs_eventloop_lag_p99_seconds",
           "legendFormat": "{{instance}}",
@@ -1017,7 +1017,7 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
       "description": "CPU cores consumed per API instance (rate of process CPU seconds).",
       "fieldConfig": {
         "defaults": {
@@ -1062,7 +1062,7 @@
       "pluginVersion": "11.4.0",
       "targets": [
         {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
           "editorMode": "code",
           "expr": "rate(krikbuzz_process_cpu_seconds_total[5m])",
           "legendFormat": "{{instance}}",
